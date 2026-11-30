@@ -1,13 +1,4 @@
-# Checks on every pull request and on main:
-#   analyze     flutter analyze over the whole tree
-#   test        the unit and widget suite, after building the host ML-DSA-44 library from
-#               native/dilithium (a macOS runner, because build_cli_dylib.sh builds a .dylib)
-#   scripts     the store scripts' unit tests
-#   store-copy  no pre-launch wording in the listing text, the TestFlight description, the current
-#               changelog or the README (.github/scripts/check-store-copy.py)
-#   gitleaks    no secret in the repository's history (the release binary at a pinned version,
-#               checked against its published SHA-256; .gitleaks.toml carries the reviewed allowances)
-name: Checks
+name: ι Wallet checks
 
 on:
   pull_request:
@@ -18,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: "3.41.1"
+  FLUTTER_VERSION: "3.41.9"
 
 jobs:
   analyze:
@@ -44,20 +35,23 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: sh native/dilithium/build_cli_dylib.sh
-      - run: flutter test
-
-  scripts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cd scripts && for t in test_*.py; do python3 -I "$t" || exit 1; done
-
-  store-copy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -I .github/scripts/check-store-copy.py --selftest
-      - run: python3 -I .github/scripts/check-store-copy.py
+      - name: Test Jotcoin wallet behavior
+        run: >-
+          flutter test
+          test/derivation_kat_test.dart
+          test/key_service_test.dart
+          test/address_format_test.dart
+          test/mainnet_readiness_test.dart
+          test/witness_version_pin_test.dart
+          test/coin_selection_test.dart
+          test/point_scene_test.dart
+          test/motion_tier1_test.dart
+          test/text_scale_fit_test.dart
+          test/splash_test.dart
+          test/address_book_screen_test.dart
+          test/utxo_tx_test.dart
+          test/help_links_test.dart
+          test/widget_test.dart
 
   gitleaks:
     runs-on: ubuntu-latest

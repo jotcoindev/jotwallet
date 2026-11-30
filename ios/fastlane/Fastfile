@@ -165,12 +165,12 @@ platform :ios do
     %w[BUILD VERSION GROUP NOTE].each { |k| UI.user_error!("#{k} unset") if ENV[k].to_s.empty? }
     # The group is resolved before anything changes, so a wrong name (the
     # internal group, a typo) stops the lane with no side effect.
-    app = Spaceship::ConnectAPI::App.find("org.soqu.soqushield")
+    app = Spaceship::ConnectAPI::App.find("org.jotcoin.bronzewallet")
     group = app.get_beta_groups(filter: { name: ENV["GROUP"] }).find { |g| !g.is_internal_group }
     UI.user_error!("external group #{ENV['GROUP']} not found") unless group
     upload_to_testflight(
       api_key: api_key,
-      app_identifier: "org.soqu.soqushield",
+      app_identifier: "org.jotcoin.bronzewallet",
       app_platform: "ios",
       distribute_only: true,
       app_version: ENV["VERSION"],
