@@ -1,0 +1,26 @@
+{
+  "_comment": "Jotcoin Core pqderive.cpp HKDF with coin type 0x4A4F54, Core ML-DSA-44 C keygen, and Jotcoin Bech32m.",
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+  "vectors": [
+    {
+      "network": "mainnet",
+      "accountIndex": 0,
+      "address": "jot1pwdfa3lwhl9n507undlva9zy2ev9vhp94mj84f66p7vkqfsuu74hq2fhzpn"
+    },
+    {
+      "network": "mainnet",
+      "accountIndex": 1,
+      "address": "jot1pwqu38n6m6s6eecphldhen6te9v28d3224cszuxzc8nqq6a6advtqnaphfw"
+    },
+    {
+      "network": "stagenet",
+      "accountIndex": 0,
+      "address": "tjot1pwdfa3lwhl9n507undlva9zy2ev9vhp94mj84f66p7vkqfsuu74hqpxnu7x"
+    },
+    {
+      "network": "stagenet",
+      "accountIndex": 1,
+      "address": "tjot1pwqu38n6m6s6eecphldhen6te9v28d3224cszuxzc8nqq6a6advtqcj9fkm"
+    }
+  ]
+}

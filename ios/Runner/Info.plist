@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Render with Skia, not Impeller: Impeller rasterizes small glyphs into its
+	     atlas without proper anti-aliasing, so small mono labels stairstep
+	     ("retro bitmap" aliasing) while large text is fine. Skia anti-aliases
+	     small text correctly. Text crispness matters more here than Impeller's
+	     animation edge (the figures still run smoothly). -->
+	<key>FLTEnableImpeller</key>
+	<false/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!-- Export-compliance encryption declaration (mandatory at every App Store upload).
+	     Determined 2026-10-08 and corrected 2026-10-14
+	     (docs/appstore-audit/2026-10-08-app-store-submission-package.md, section 3 and its
+	     amendment): the app implements standard encryption of its own, AES-256-GCM with PBKDF2
+	     for the backup file (lib/services/backup_service.dart, through pointycastle), beside TLS
+	     and the Keychain from the operating system and ML-DSA-44 signatures. In Apple's
+	     vocabulary "non-exempt" means export compliance documentation is due: for proprietary
+	     algorithms, or for standard algorithms from a third-party library when the app is on the
+	     French App Store. The app is not distributed in France, so no documentation is due and
+	     the answer is NO, which is what App Store Connect records for each answered build (one given
+	     true cannot complete, because no declaration record can be created for this case; read
+	     and confirmed on build 32, 2026-10-14). A build's value is write-once. The EAR
+	     classification (mass-market standard encryption, self-classified) lives in the package
+	     and does not change this key. When France is added after the ANSSI declaration, the key
+	     becomes true with Apple's code in ITSEncryptionExportComplianceCode beside it. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>ι Wallet</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ι Wallet</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>ι Wallet uses Face ID to protect your quantum-safe wallet.</string>
+	<!-- The send screen's QR scanner (mobile_scanner) reads a recipient address through the
+	     camera. The key was absent until the scanner arrived, because an unused camera
+	     permission is an App Review risk; a test under test/ ties it to the dependency. -->
+	<key>NSCameraUsageDescription</key>
+	<string>ι Wallet uses the camera to scan a Jotcoin address from a QR code.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- ATS fully enforced — no exception domains. NSAllowsArbitraryLoads removed (SB-9);
+		     every endpoint is HTTPS with a valid CA cert: the per-network RPC proxies and the
+		     ElectrumX REST workers. -->
+	</dict>
+</dict>
+</plist>

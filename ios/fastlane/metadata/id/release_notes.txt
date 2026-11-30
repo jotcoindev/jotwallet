@@ -1,0 +1,1 @@
+Versi ini menambahkan dua cara mengisi penerima. Pindai kode QR sebuah alamat dengan kamera. Pemindaian membaca alamat dan tidak yang lain. Simpan buku alamat di perangkat. Simpan penerima dengan nama pilihan Anda, pilih dari layar Send, dan simpan penerima setelah mengirim. Alamat diperiksa sebelum masuk ke buku. Wipe wallet mengosongkan buku alamat.

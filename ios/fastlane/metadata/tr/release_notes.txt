@@ -1,0 +1,1 @@
+Bu sürüm, alıcı girmek için iki yol ekler. Bir adresin QR kodunu kamerayla tarayın. Tarama yalnızca adresi okur, başka bir şey okumaz. Cihazda bir adres defteri tutun. Bir alıcıyı seçtiğiniz adla kaydedin, Send ekranında seçin ve gönderdikten sonra alıcıyı kaydedin. Bir adres deftere girmeden önce doğrulanır. Wipe wallet defteri de temizler.
