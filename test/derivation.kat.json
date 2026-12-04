@@ -1,26 +1,33 @@
 {
-  "_comment": "Jotcoin Core pqderive.cpp HKDF with coin type 0x4A4F54, Core ML-DSA-44 C keygen, and Jotcoin Bech32m.",
+  "_comment": "Jotcoin Core v1.0.0 HKDF, coin type 0x4A4F54, ML-DSA-44 and Bech32m.",
   "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
   "vectors": [
     {
       "network": "mainnet",
       "accountIndex": 0,
-      "address": "jot1pwdfa3lwhl9n507undlva9zy2ev9vhp94mj84f66p7vkqfsuu74hq2fhzpn"
+      "address": "jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq"
     },
     {
       "network": "mainnet",
       "accountIndex": 1,
-      "address": "jot1pwqu38n6m6s6eecphldhen6te9v28d3224cszuxzc8nqq6a6advtqnaphfw"
+      "address": "jot1p5uzxnzeud5uxu9f9gn5m48juhy8a9xhmuaxvcw4dl56avcdwl4hqwxanv2"
     },
     {
-      "network": "stagenet",
+      "network": "testnet",
       "accountIndex": 0,
-      "address": "tjot1pwdfa3lwhl9n507undlva9zy2ev9vhp94mj84f66p7vkqfsuu74hqpxnu7x"
+      "address": "tjot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq6wnt04"
     },
     {
-      "network": "stagenet",
+      "network": "testnet",
       "accountIndex": 1,
-      "address": "tjot1pwqu38n6m6s6eecphldhen6te9v28d3224cszuxzc8nqq6a6advtqcj9fkm"
+      "address": "tjot1p5uzxnzeud5uxu9f9gn5m48juhy8a9xhmuaxvcw4dl56avcdwl4hq9fednl"
+    },
+    {
+      "network": "mainnet",
+      "accountIndex": 7,
+      "account": 2,
+      "change": 1,
+      "address": "jot1p8rdggec2wk94xn0v5xx4ejzjkjedex56y4uqacurdhzvnym7fmlsj8yxn4"
     }
   ]
 }

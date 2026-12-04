@@ -39,6 +39,9 @@ jobs:
         run: >-
           flutter test
           test/derivation_kat_test.dart
+          test/gateway_compat_test.dart
+          test/jotcoin_wallet_recovery_test.dart
+          test/backup_service_test.dart
           test/key_service_test.dart
           test/address_format_test.dart
           test/mainnet_readiness_test.dart

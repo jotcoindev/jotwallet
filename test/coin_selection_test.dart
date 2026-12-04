@@ -43,6 +43,11 @@ RpcService _rpc({void Function(String hex)? broadcast}) => RpcService(
           case 'estimatesmartfee':
             return http.Response(
                 json.encode({'result': {'feerate': 0.001}, 'error': null}), 200);
+          case 'getblockhash':
+            return http.Response(json.encode({
+              'result': SoqNetwork.mainnet.genesisHash,
+              'error': null,
+            }), 200);
           case 'sendrawtransaction':
             broadcast?.call((body['params'] as List).first as String);
             return http.Response(

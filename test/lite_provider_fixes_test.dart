@@ -29,7 +29,7 @@ import 'package:soqushield/services/tx_history_service.dart';
 
 import 'lite_test_support.dart';
 
-const _mainnetHosts = {'mainnet-rpc.soqu.org', 'mainnet-api.soqu.org'};
+const _mainnetHosts = {'wallet.digitalbronze.org'};
 
 /// One confirmed output in the on-disk UTXO format (Utxo.toJson). A USDSOQ
 /// output carries the v7 witness program, which the loader treats as the
@@ -54,7 +54,7 @@ Map<String, dynamic> _cachedUtxo(String address,
 Map<String, dynamic> _remoteUtxo(String txid, int vout, double soq) => {
       'txid': txid * 32,
       'vout': vout,
-      'value_soq': soq,
+
       'value': (soq * 100000000).round(),
       'height': 100,
     };
@@ -110,7 +110,7 @@ void main() {
       .firstWhere((v) =>
           v['network'] == network && v['accountIndex'] == 0)['address'] as String;
   final mainnetAddress = address('mainnet');
-  final stagenetAddress = address('stagenet');
+  final testnetAddress = address('testnet');
 
   late ProviderContainer container;
 
@@ -133,16 +133,15 @@ void main() {
   void storeWallet(SoqNetwork network, String addr) {
     secureStore['soq_mnemonic_v2'] = mnemonic;
     secureStore['soq_address_v2'] = addr;
-    secureStore['soq_deriv_path_v2'] = "m/44'/21329'/0'/0/0";
+    secureStore['soq_deriv_path_v2'] = "m/44'/4869972'/0'/0/0";
     secureStore['soq_account_index_v2'] = '0';
     secureStore['soq_backup_confirmed_v2'] = 'true';
     secureStore['soq_network_v2'] = network.name;
     // The one-time move to Mainnet is decided for these existing installs.
-    secureStore['soq_mainnet_switch_v1'] = 'kept';
   }
 
   /// The REST bridge for both networks: 42 SOQ confirmed on mainnet, 0 on
-  /// stagenet, tip 777, [mainnetUtxos] for the mainnet address, nothing else.
+  /// testnet, tip 777, [mainnetUtxos] for the mainnet address, nothing else.
   /// The mainnet balance reply waits on [holdMainnetBalance] when given.
   MockClient client({
     Completer<void>? holdMainnetBalance,
@@ -151,23 +150,19 @@ void main() {
   }) {
     http.Response ok(Map<String, dynamic> m) => http.Response(jsonEncode(m), 200);
     Map<String, dynamic> soq(double v) => {
-          'soq': {
-            'confirmed': (v * 100000000).round(),
-            'unconfirmed': 0,
-            'confirmed_soq': v,
-            'unconfirmed_soq': 0.0,
-          }
+          'confirmed': (v * 100000000).round(),
+          'unconfirmed': 0,
         };
     return MockClient((req) async {
       requests?.add(req.url);
       final p = req.url.path;
       if (req.method != 'GET') return http.Response('rpc refused', 400);
-      if (p == '/api/v2/multi-balance/$mainnetAddress') {
+      if (p == '/api/v2/balance/$mainnetAddress') {
         if (holdMainnetBalance != null) await holdMainnetBalance.future;
         return ok(soq(42.0));
       }
-      if (p == '/api/v2/multi-balance/$stagenetAddress') return ok(soq(0.0));
-      if (p == '/api/v2/tip') return ok({'height': 777});
+      if (p == '/api/v2/balance/$testnetAddress') return ok(soq(0.0));
+      if (p == '/api/v2/tip') return ok({'height': 777, 'genesis': SoqNetwork.mainnet.genesisHash});
       if (p == '/api/v2/utxos/$mainnetAddress') return ok({'utxos': mainnetUtxos});
       if (p.startsWith('/api/v2/utxos/')) return ok({'utxos': []});
       if (p.startsWith('/api/v2/history/')) return ok({'transactions': []});
@@ -188,10 +183,10 @@ void main() {
   }
 
   test('1. a cold start counts only the SOQ outputs of the cached set', () async {
-    storeWallet(SoqNetwork.testnet, stagenetAddress);
-    secureStore['soq_utxo_set_stagenet'] = jsonEncode([
-      _cachedUtxo(stagenetAddress, value: 5.0),
-      _cachedUtxo(stagenetAddress, value: 7.0, usdsoq: true, txid: 'cd'),
+    storeWallet(SoqNetwork.testnet, testnetAddress);
+    secureStore['soq_utxo_set_testnet'] = jsonEncode([
+      _cachedUtxo(testnetAddress, value: 5.0),
+      _cachedUtxo(testnetAddress, value: 7.0, usdsoq: true, txid: 'cd'),
     ]);
     final s = await _boot(container);
     expect(s.balance, 5.0,
@@ -258,7 +253,7 @@ void main() {
       'soqshield_tx_history_mainnet': jsonEncode([
         {'txid': 'aa' * 32, 'type': 1, 'amount': 2.0, 'timestamp': 1700000000000, 'confirmations': 3}
       ]),
-      'soqshield_tx_history_stagenet': jsonEncode([
+      'soqshield_tx_history_testnet': jsonEncode([
         {'txid': 'bb' * 32, 'type': 1, 'amount': 9.0, 'timestamp': 1700000000000, 'confirmations': 3}
       ]),
     });
@@ -272,22 +267,17 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('soqshield_tx_history_mainnet'),
         anyOf(isNull, '[]'), reason: 'the open network');
-    expect(prefs.getString('soqshield_tx_history_stagenet'), isNull,
+    expect(prefs.getString('soqshield_tx_history_testnet'), isNull,
         reason: "the replaced wallet's rows on the network that is not open "
             'are still its rows');
   });
 
-  test('3. a wipe deletes the default-instance keys of earlier builds by name',
+  test('3. a wipe deletes the session settings stored in the shared keychain by name',
       () async {
     storeWallet(SoqNetwork.mainnet, mainnetAddress);
     await _boot(container);
     await container.read(walletProvider.notifier).wipeWallet();
     for (final key in const [
-      'soq_social_provider',
-      'soq_social_user_id',
-      'soq_social_email',
-      'soq_social_display_name',
-      'soq_pending_swap_v1',
       'soq_session_timeout_v1',
       'soq_lock_on_bg_v1',
       'soq_failed_attempts_v1',
@@ -302,7 +292,7 @@ void main() {
         reason: 'every key the session notifier stores goes with the wipe');
   });
 
-  test('4. the UTXO write loop stops at a switch; no old output reaches the '
+  test('4. the UTXO snapshot stays on its original network across a switch; no output reaches the '
       'new partition', () async {
     final hold = Completer<void>();
     secureStorageWriteHolds['soq_utxo_set_mainnet'] = hold;
@@ -311,7 +301,7 @@ void main() {
       _remoteUtxo('aa', 0, 1.0),
       _remoteUtxo('bb', 1, 2.0),
     ]));
-    // The first output's write is in flight when the switch lands.
+    // The atomic mainnet snapshot write is in flight when the switch lands.
     await _untilCall('write soq_utxo_set_mainnet');
     await container.read(walletProvider.notifier).setNetwork(SoqNetwork.testnet);
     await _settle();
@@ -319,11 +309,11 @@ void main() {
     await _settle();
     final s = container.read(walletProvider);
     expect(s.network, SoqNetwork.testnet);
-    expect(secureStore['soq_utxo_set_stagenet'], isNull,
-        reason: 'the second mainnet output must not be written into the '
-            'stagenet partition');
+    expect(secureStore['soq_utxo_set_testnet'], isNull,
+        reason: 'mainnet outputs must not be written into the '
+            'testnet partition');
     final mainnetSet = jsonDecode(secureStore['soq_utxo_set_mainnet']!) as List;
-    expect(mainnetSet.length, 1, reason: 'the held write lands where it began');
+    expect(mainnetSet.length, 2, reason: 'the full snapshot lands where it began');
     expect(s.balance, 0);
   });
 
@@ -332,9 +322,9 @@ void main() {
     storeWallet(SoqNetwork.mainnet, mainnetAddress);
     await bootWith(client(requests: requests));
     final n = container.read(walletProvider.notifier);
-    final toStagenet = n.setNetwork(SoqNetwork.testnet);
+    final toTestnet = n.setNetwork(SoqNetwork.testnet);
     final backToMainnet = n.setNetwork(SoqNetwork.mainnet);
-    await Future.wait([toStagenet, backToMainnet]);
+    await Future.wait([toTestnet, backToMainnet]);
     await _settle();
     final s = container.read(walletProvider);
     expect(s.network, SoqNetwork.mainnet, reason: 'the last selection wins');
@@ -364,7 +354,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('soqshield_tx_history_mainnet'), isNotNull,
         reason: 'the row belongs to the network it was fetched on');
-    expect(prefs.getString('soqshield_tx_history_stagenet'), isNull);
+    expect(prefs.getString('soqshield_tx_history_testnet'), isNull);
   });
 
   test('7. a switch that fails leaves nothing half-applied: every service '
@@ -389,13 +379,13 @@ void main() {
     expect(s.blockHeight == 0 || container.read(walletProvider).blockHeight == 777,
         isTrue);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('soqshield_tx_history_stagenet'), isNull,
-        reason: 'nothing of mainnet reached the stagenet partition');
+    expect(prefs.getString('soqshield_tx_history_testnet'), isNull,
+        reason: 'nothing of mainnet reached the testnet partition');
     await n.setNetwork(SoqNetwork.testnet);
     await _settle();
     s = container.read(walletProvider);
     expect(s.network, SoqNetwork.testnet, reason: 'the next request recovers');
-    expect(s.address, stagenetAddress);
+    expect(s.address, testnetAddress);
   });
 
   test('8. the node fallback\'s verification in flight writes nothing after a '

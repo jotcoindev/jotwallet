@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/txid.dart';
@@ -15,26 +16,12 @@ class BalanceService {
 
   void setNetwork(SoqNetwork network) => _network = network;
 
-  /// Fetch ι and USDSOQ balances SEPARATELY for any Bech32m address.
-  ///
-  /// SB-F3: the legacy `/api/v2/balance` endpoint returns `confirmed_soq`
-  /// SUMMED across ι+USDSOQ, which inflated the ι headline and double-counted
-  /// USDSOQ (also shown in its own tile). `/api/v2/multi-balance` keeps the two
-  /// assets separate:
-  ///   soq.confirmed_soq        → ι headline
-  ///   usdsoq.confirmed_usdsoq  → USDSOQ tile
-  /// No `importaddress` needed — ElectrumX indexes ALL addresses.
+  /// Fetch confirmed and pending JOT amounts in jotoshis.
   Future<BalanceResult> getBalance(String address) async {
-    final data = await _get('/api/v2/multi-balance/$address');
-    final soq = (data['soq'] as Map<String, dynamic>?) ?? const {};
-    final usdsoq = (data['usdsoq'] as Map<String, dynamic>?) ?? const {};
+    final data = await _get('/api/v2/balance/$address');
     return BalanceResult(
-      confirmedSat: soq['confirmed'] as int? ?? 0,
-      unconfirmedSat: soq['unconfirmed'] as int? ?? 0,
-      confirmedSoq: (soq['confirmed_soq'] as num?)?.toDouble() ?? 0,
-      unconfirmedSoq: (soq['unconfirmed_soq'] as num?)?.toDouble() ?? 0,
-      confirmedUsdsoq: (usdsoq['confirmed_usdsoq'] as num?)?.toDouble() ?? 0,
-      unconfirmedUsdsoq: (usdsoq['unconfirmed_usdsoq'] as num?)?.toDouble() ?? 0,
+      confirmedSat: data['confirmed'] as int,
+      unconfirmedSat: data['unconfirmed'] as int,
     );
   }
 
@@ -46,31 +33,19 @@ class BalanceService {
 
     // Derive the scriptPubKey from the Bech32m address.
     // For witness v1: OP_1 (0x51) + PUSH_32 (0x20) + 32-byte program.
-    // This is deterministic — we don't need ElectrumX to return it.
     final spkHex = _addressToScriptPubKeyHex(address);
-    // A USDSOQ holding for this address lives at the v7-rekeyed script
-    // (OP_7 0x57 + same program). The spending sighash's scriptCode is the
-    // input's scriptPubKey, and the node verifies against the real on-chain v7
-    // script — so a USDSOQ (v7) UTXO MUST carry the v7 SPK, not the v1 one, or
-    // its signature won't validate. (Byte-less CTxOut: asset = witness version.)
-    final v7SpkHex = '57${spkHex.substring(2)}';
-
     return utxoList.map((u) {
       final map = u as Map<String, dynamic>;
-      // Forward-compatible: read assetType if the ElectrumX REST bridge
-      // returns it (0x00 = ι, 0x01 = USDSOQ). Defaults to ι if absent.
-      final rawAssetType = map['assetType'] as int?;
-      final assetType = rawAssetType == 1 ? AssetType.usdsoq : AssetType.soq;
+      final valueSat = map['value'] as int;
       return Utxo(
         txid: map['txid'] as String,
         vout: map['vout'] as int,
-        value: (map['value_soq'] as num).toDouble(),
-        valueSat: map['value'] as int,
-        scriptPubKey: assetType == AssetType.usdsoq ? v7SpkHex : spkHex,
+        value: valueSat / 100000000,
+        valueSat: valueSat,
+        scriptPubKey: spkHex,
         address: address,
         height: map['height'] as int,
         confirmations: map['confirmations'] as int? ?? 0,
-        assetType: assetType,
       );
     }).toList();
   }
@@ -105,8 +80,12 @@ class BalanceService {
 
   /// Get current chain tip height.
   Future<int> getChainTip() async {
+    final network = _network;
     final data = await _get('/api/v2/tip');
-    return data['height'] as int? ?? 0;
+    if (data['genesis'] != network.genesisHash) {
+      throw StateError('Jotcoin chain identity mismatch');
+    }
+    return data['height'] as int;
   }
 
   /// Broadcast a raw signed transaction.
@@ -134,10 +113,27 @@ class BalanceService {
     }
   }
 
-  /// Internal: GET with primary/fallback and timeout.
+  /// Retry a transient read failure once. Broadcasts use a separate path.
   Future<Map<String, dynamic>> _get(String path) async {
-    final response = await _client.get(_network.gatewayUri(path))
+    final uri = _network.gatewayUri(path);
+    Future<http.Response> request() => _client.get(uri)
         .timeout(const Duration(seconds: 10));
+
+    Future<http.Response> read() async {
+      try {
+        final response = await request();
+        if (!const {502, 503, 504}.contains(response.statusCode)) {
+          return response;
+        }
+      } on TimeoutException {
+        // Retry timed out reads.
+      } on http.ClientException {
+        // Retry transport failures.
+      }
+      return request();
+    }
+
+    final response = await read();
     if (response.statusCode != 200) {
       throw StateError('Jotcoin gateway returned HTTP ${response.statusCode}');
     }
@@ -205,21 +201,13 @@ class BalanceService {
 class BalanceResult {
   final int confirmedSat;
   final int unconfirmedSat;
-  final double confirmedSoq;
-  final double unconfirmedSoq;
-  // SB-F3: USDSOQ balance, kept SEPARATE from ι (from /api/v2/multi-balance).
-  final double confirmedUsdsoq;
-  final double unconfirmedUsdsoq;
-
   const BalanceResult({
     required this.confirmedSat,
     required this.unconfirmedSat,
-    required this.confirmedSoq,
-    required this.unconfirmedSoq,
-    this.confirmedUsdsoq = 0,
-    this.unconfirmedUsdsoq = 0,
   });
 
+  double get confirmedSoq => confirmedSat / 100000000;
+  double get unconfirmedSoq => unconfirmedSat / 100000000;
   double get totalSoq => confirmedSoq + unconfirmedSoq;
   int get totalSat => confirmedSat + unconfirmedSat;
 }
@@ -229,6 +217,9 @@ class TxHistoryEntry {
   final String txid;
   final int height;
   final bool confirmed;
+
+  int confirmationsAt(int tipHeight) =>
+      confirmed && height > 0 && tipHeight >= height ? tipHeight - height + 1 : 0;
 
   const TxHistoryEntry({
     required this.txid,

@@ -13,9 +13,9 @@ from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 GENESIS = {
-    "main": "27f88cfe40ad3412d652276cfdee9c0541de689a527febc04ebe62e424c49d08",
-    "test": "5656a82c051012f2971fbea2c684e199a6e4072152258d436c8038cc0c18dae6",
-    "regtest": "241082330d4dff9f1b18d86ef332c09eb3023cf377ce1faefc4e974f8190c6ca",
+    "main": "5e75acddb491c5bcdb51e04574cf23ac7eb2778ebc88b20783924569732e7d9d",
+    "test": "6bf5c9e898d1d3a592a7711fce36f9ceefbd0443fc1811fc230c932fce05d06d",
+    "regtest": "2fc4bf1a171e7df3348f44190f018132f50c11432b5a81410969e97870d9b29b",
 }
 RPC_METHODS = {
     "getblockcount", "getblockchaininfo", "getnetworkinfo", "getbestblockhash",
@@ -86,12 +86,14 @@ class WalletIndex:
         self.ready = False
         self.mempool = {}
         self.height = -1
+        self.tip_hash = None
 
     def update(self):
         genesis = GENESIS[self.chain]
         if self.core.call("getblockhash", 0) != genesis:
             raise ValueError("Jotcoin RPC genesis mismatch")
         with self.lock:
+            self.ready = False
             db = self.db
             chain_info = self.core.call("getblockchaininfo")
             node_height = chain_info["blocks"]
@@ -138,6 +140,7 @@ class WalletIndex:
             if self.core.call("getbestblockhash") != parent:
                 raise RuntimeError("Chain changed while indexing")
             self.mempool = mempool
+            self.tip_hash = parent
             self.ready = not chain_info["initialblockdownload"]
 
     @staticmethod
@@ -188,15 +191,10 @@ class WalletIndex:
                 if coinbase and confirmations < 400:
                     continue
                 utxos.append({"txid": txid, "vout": n, "height": height,
-                              "confirmations": confirmations, "value": value,
-                              "value_soq": value / 100_000_000})
+                              "confirmations": confirmations, "value": value})
             pending = sum(value for value, _, _ in unspent.values()) - confirmed
             return {
-                "multi-balance": {"soq": {
-                    "confirmed": confirmed, "unconfirmed": pending,
-                    "confirmed_soq": confirmed / 100_000_000,
-                    "unconfirmed_soq": pending / 100_000_000,
-                }},
+                "balance": {"confirmed": confirmed, "unconfirmed": pending},
                 "utxos": {"utxos": utxos},
                 "history": {"transactions": [
                     {"txid": txid, "height": height, "confirmed": height > 0}
@@ -223,12 +221,14 @@ class Handler(BaseHTTPRequestHandler):
         index = self.server.index
         try:
             if path == "/health":
-                self.reply({"status": "ok" if index.ready else "syncing"},
+                self.reply({"status": "ok" if index.ready else "syncing",
+                            "chain": index.chain, "genesis": GENESIS[index.chain]},
                            200 if index.ready else 503)
                 return
             if path == "/api/v2/tip":
                 if index.ready:
-                    self.reply({"height": index.height})
+                    self.reply({"height": index.height, "hash": index.tip_hash,
+                                "chain": index.chain, "genesis": GENESIS[index.chain]})
                 else:
                     self.reply({"error": "Wallet index is syncing"}, 503)
                 return
@@ -237,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"error": "Unknown route"}, 404)
                 return
             _, _, route, key = parts
-            if route in ("multi-balance", "utxos", "history"):
+            if route in ("balance", "utxos", "history"):
                 self.reply(index.query(key)[route])
             elif route == "tx" and TXID.fullmatch(key):
                 self.reply({"data": index.core.call("getrawtransaction", key, False)})

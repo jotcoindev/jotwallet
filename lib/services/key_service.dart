@@ -13,7 +13,7 @@ import '../models/wallet_keys.dart';
 ///
 /// HKDF parameters match audited C++ pqderive.cpp (Halborn-reviewed):
 ///   Salt = SHA-256(masterSeed) — 256-bit pseudorandom (RFC 5869 §3.1)
-///   Info = "soqucoin-pqwallet-v1" || PathToBytes(path) — domain-separated
+///   Info = "jotcoin-pqwallet-v1" || PathToBytes(path) — domain-separated
 ///
 /// Wire-compatible with Jotcoin Core src/wallet/pqwallet/pqderive.cpp
 /// Patent: JOT-P003 (Pure-Dart ML-DSA Mobile Wallet)
@@ -32,26 +32,31 @@ class KeyService {
 
   /// Derive a wallet keypair from a mnemonic seed phrase.
   ///
+  /// [accountIndex] is the final address index. [account] and [change]
+  /// select the preceding BIP-44 path components.
+  ///
   /// Derivation chain:
   /// 1. BIP-39 mnemonic → PBKDF2(mnemonic, "mnemonic" + passphrase) → 64-byte master seed
-  /// 2. HKDF-SHA256(master seed, info="m/44'/4869972'/0'/0/{index}") → 32-byte Dilithium seed
+  /// 2. HKDF-SHA256(master seed, info=domain || PathToBytes(path)) → 32-byte Dilithium seed
   /// 3. Dilithium.generateKeyPair(LEVEL2, seed) → KeyPair
   /// 4. SHA-256(pubkey) → 32-byte witness → Bech32m address
   Future<WalletKeys> deriveFromMnemonic(
     SeedPhrase phrase, {
     SoqNetwork network = SoqNetwork.mainnet,
     int accountIndex = 0,
+    int account = 0,
+    int change = 0,
     String passphrase = '',
   }) async {
-    // Step 1: BIP-39 → 64-byte master seed
-    final masterSeedRaw = bip39.mnemonicToSeed(phrase.mnemonic, passphrase: passphrase);
-    final masterSeed = Uint8List.fromList(masterSeedRaw);
+    final masterSeed = bip39.mnemonicToSeed(phrase.mnemonic, passphrase: passphrase);
 
     try {
       // Steps 2-3: HKDF-SHA256 → 32-byte Dilithium seed → FIPS 204 ML-DSA-44
       // keygen via native C FFI (the EXACT same C code as the Jotcoin node),
       // re-deriving past the node's 0xFF invalid-key marker (maxDeriveRetries).
-      final (pubKeyBytes, secretKey) = _deriveKeyPairWithRetry(masterSeed, accountIndex);
+      final pathBytes = _pathToBytes(account, change, accountIndex);
+      final (pubKeyBytes, secretKey) =
+          _deriveKeyPairWithRetry(masterSeed, pathBytes);
 
       // A4-05: Zero the discarded secretKey immediately.
       // In deriveFromMnemonic we only need the pubkey for address derivation.
@@ -59,7 +64,7 @@ class KeyService {
 
       // Step 4: Address derivation
       final address = deriveAddress(pubKeyBytes, network);
-      final path = "m/44'/${WalletKeys.coinType}'/0'/0/$accountIndex";
+      final path = "m/44'/${WalletKeys.coinType}'/$account'/$change/$accountIndex";
 
       return WalletKeys(
         publicKey: pubKeyBytes,
@@ -87,12 +92,15 @@ class KeyService {
     SeedPhrase phrase, {
     SoqNetwork network = SoqNetwork.mainnet,
     int accountIndex = 0,
+    int account = 0,
+    int change = 0,
     String passphrase = '',
   }) async {
-    final masterSeedRaw = bip39.mnemonicToSeed(phrase.mnemonic, passphrase: passphrase);
-    final masterSeed = Uint8List.fromList(masterSeedRaw);
+    final masterSeed = bip39.mnemonicToSeed(phrase.mnemonic, passphrase: passphrase);
     try {
-      return _deriveKeyPairWithRetry(masterSeed, accountIndex);
+      return _deriveKeyPairWithRetry(
+        masterSeed, _pathToBytes(account, change, accountIndex),
+      );
     } finally {
       // A4-01/A4-02: the Dilithium seed is zeroed in _deriveKeyPairWithRetry;
       // zero the master seed here.
@@ -154,9 +162,9 @@ class KeyService {
   // ─── Private Helpers ───
 
   /// Domain separator for wallet key derivation (Whitepaper §10.4)
-  static const String _domainWallet = 'soqucoin-pqwallet-v1';
+  static const String _domainWallet = 'jotcoin-pqwallet-v1';
 
-  /// Build the HKDF info field: domain || PathToBytes(m/44'/4869972'/0'/0/index)
+  /// Build the HKDF info field: domain || PathToBytes(m/44'/4869972'/account'/change/index)
   /// Matches C++ pqderive.cpp DeriveKeyMaterial() L200-203.
   /// Invalid-marker retry rule, shared with the node (pqderive.h,
   /// MAX_DERIVE_RETRIES) and soqushield_sdk. The node's CPubKey treats a public
@@ -167,23 +175,24 @@ class KeyService {
   /// key for that path. Existing valid keys and addresses are unaffected.
   static const int maxDeriveRetries = 8;
 
-  Uint8List _buildDeriveInfo(int accountIndex, {int retry = 0}) {
-    final domainBytes = Uint8List.fromList(_domainWallet.codeUnits);
-    final pathBytesArr = _pathToBytes(44, WalletKeys.coinType, 0, 0, accountIndex);
-    final info = Uint8List(domainBytes.length + pathBytesArr.length + (retry > 0 ? 1 : 0));
+  Uint8List _buildDeriveInfo(Uint8List pathBytes, int retry) {
+    final domainBytes = _domainWallet.codeUnits;
+    final info = Uint8List(domainBytes.length + pathBytes.length + (retry > 0 ? 1 : 0));
     info.setRange(0, domainBytes.length, domainBytes);
-    info.setRange(domainBytes.length, domainBytes.length + pathBytesArr.length, pathBytesArr);
+    info.setRange(domainBytes.length, domainBytes.length + pathBytes.length, pathBytes);
     if (retry > 0) info[info.length - 1] = retry;
     return info;
   }
 
-  /// Derive the ML-DSA-44 key pair for [accountIndex], applying the
+  /// Derive the ML-DSA-44 key pair for [pathBytes], applying the
   /// invalid-marker retry rule. Returns (publicKey, secretKey); the caller owns
   /// zeroing the secret key.
-  (Uint8List, Uint8List) _deriveKeyPairWithRetry(Uint8List masterSeed, int accountIndex) {
+  (Uint8List, Uint8List) _deriveKeyPairWithRetry(
+    Uint8List masterSeed, Uint8List pathBytes,
+  ) {
     final native = DilithiumNative.instance;
     for (var retry = 0; retry <= maxDeriveRetries; retry++) {
-      final dilithiumSeed = _hkdfDerive(masterSeed, _buildDeriveInfo(accountIndex, retry: retry));
+      final dilithiumSeed = _hkdfDerive(masterSeed, _buildDeriveInfo(pathBytes, retry));
       try {
         final (pk, sk) = native.keypairFromSeed(dilithiumSeed);
         if (pk[0] != 0xFF) return (pk, sk);
@@ -192,48 +201,24 @@ class KeyService {
         dilithiumSeed.fillRange(0, dilithiumSeed.length, 0);
       }
     }
-    throw StateError('key derivation produced only invalid-marker keys for index $accountIndex');
+    throw StateError('key derivation produced only invalid-marker keys');
   }
 
   /// Serialize BIP44 derivation path as 20 bytes (5 × 4-byte big-endian uint32).
   /// Hardened bit (0x80000000) set on purpose/coinType/account.
   /// Matches C++ pqderive.cpp PathToBytes().
-  Uint8List _pathToBytes(int purpose, int coinType, int account, int change, int index) {
+  Uint8List _pathToBytes(int account, int change, int index) {
+    RangeError.checkValueInInterval(account, 0, 0x7fffffff, 'account');
+    RangeError.checkValueInInterval(change, 0, 0x7fffffff, 'change');
+    RangeError.checkValueInInterval(index, 0, 0x7fffffff, 'index');
     final buf = Uint8List(20);
     final bd = ByteData.view(buf.buffer);
-    bd.setUint32(0, (purpose | 0x80000000) & 0xFFFFFFFF);   // Hardened
-    bd.setUint32(4, (coinType | 0x80000000) & 0xFFFFFFFF);  // Hardened
-    bd.setUint32(8, (account | 0x80000000) & 0xFFFFFFFF);   // Hardened
+    bd.setUint32(0, 44 | 0x80000000);   // Hardened
+    bd.setUint32(4, WalletKeys.coinType | 0x80000000);  // Hardened
+    bd.setUint32(8, account | 0x80000000);   // Hardened
     bd.setUint32(12, change);                                // Not hardened
     bd.setUint32(16, index);                                 // Not hardened
     return buf;
-  }
-
-  /// SB-2: Derive the deterministic XMSS vault seed from the BIP-39 master seed
-  /// so the quantum vault is recoverable from the 24-word mnemonic alone. Same
-  /// HKDF-SHA256 construction as the Dilithium derivation, but a DISTINCT domain
-  /// so the vault seed is independent of every account/Dilithium key.
-  static Uint8List deriveXmssVaultSeed(Uint8List masterSeed) {
-    final info = Uint8List.fromList('soqucoin-xmss-vault-v1'.codeUnits);
-
-    // Salt = SHA-256(masterSeed); HKDF-Extract: PRK = HMAC-SHA256(salt, masterSeed)
-    final salt = Uint8List.fromList(sha256.convert(masterSeed).bytes);
-    final extract = HMac(SHA256Digest(), 64)..init(KeyParameter(salt));
-    final prk = Uint8List(32);
-    extract.update(masterSeed, 0, masterSeed.length);
-    extract.doFinal(prk, 0);
-
-    // HKDF-Expand: OKM = HMAC-SHA256(PRK, info || 0x01)
-    final expandInput = Uint8List(info.length + 1);
-    expandInput.setRange(0, info.length, info);
-    expandInput[info.length] = 0x01;
-    final expand = HMac(SHA256Digest(), 64)..init(KeyParameter(prk));
-    final okm = Uint8List(32);
-    expand.update(expandInput, 0, expandInput.length);
-    expand.doFinal(okm, 0);
-
-    prk.fillRange(0, prk.length, 0); // zero the PRK
-    return okm;
   }
 
   /// HKDF-SHA256 key derivation.

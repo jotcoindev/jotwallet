@@ -2,7 +2,7 @@
 // to, through the real WalletNotifier against an in-memory secure storage.
 //
 // Every outbound request is recorded and refused, so the tests also pin that
-// a mainnet wallet never talks to a stagenet host at boot, create or restore.
+// a mainnet wallet never talks to a testnet host at boot, create or restore.
 // The canonical 24 words are the derivation known-answer vectors the console
 // and the node share (test/derivation.kat.json).
 
@@ -44,14 +44,8 @@ String _historyJson() => jsonEncode([
     ]);
 
 
-const _stagenetHosts = {
-  'staging-rpc.soqu.org',
-  'soqushield-api.research-c26.workers.dev',
-};
-const _mainnetHosts = {
-  'mainnet-rpc.soqu.org',
-  'mainnet-api.soqu.org',
-};
+const _testnetHosts = <String>{};
+const _mainnetHosts = {'wallet.digitalbronze.org'};
 
 /// Records every host the app opens a request to and refuses the request.
 class _RecordingHttpClient implements HttpClient {
@@ -100,7 +94,7 @@ void main() {
       .cast<Map<String, dynamic>>()
       .firstWhere((v) => v['network'] == network && v['accountIndex'] == 0)['address'] as String;
   final mainnetAddress = address('mainnet');
-  final stagenetAddress = address('stagenet');
+  final testnetAddress = address('testnet');
 
   late _RecordingOverrides overrides;
   late ProviderContainer container;
@@ -123,12 +117,11 @@ void main() {
   void storeWallet(SoqNetwork network, String addr) {
     secureStore['soq_mnemonic_v2'] = mnemonic;
     secureStore['soq_address_v2'] = addr;
-    secureStore['soq_deriv_path_v2'] = "m/44'/21329'/0'/0/0";
+    secureStore['soq_deriv_path_v2'] = "m/44'/4869972'/0'/0/0";
     secureStore['soq_account_index_v2'] = '0';
     secureStore['soq_backup_confirmed_v2'] = 'true';
     secureStore['soq_network_v2'] = network.name;
     // The one-time move to Mainnet is decided for these existing installs.
-    secureStore['soq_mainnet_switch_v1'] = 'kept';
   }
 
   Set<String> hosts() => overrides.urls.map((u) => u.host).toSet();
@@ -188,19 +181,19 @@ void main() {
     expect(s.address, mainnetAddress);
     expect(secureStore['soq_network_v2'], 'mainnet');
     expect(hosts(), isNotEmpty, reason: 'the restore refreshes the balance');
-    expect(hosts().intersection(_stagenetHosts), isEmpty,
-        reason: 'a mainnet wallet must not query a stagenet host');
+    expect(hosts().intersection(_testnetHosts), isEmpty,
+        reason: 'a mainnet wallet must not query a testnet host');
     expect(hosts().difference(_mainnetHosts), isEmpty,
         reason: 'only the two mainnet hosts may be contacted');
   });
 
-  test('an existing stagenet install keeps stagenet and its address once the move is decided', () async {
-    storeWallet(SoqNetwork.testnet, stagenetAddress);
+  test('an existing testnet install keeps its selected network and address', () async {
+    storeWallet(SoqNetwork.testnet, testnetAddress);
     final s = await _boot(container);
     expect(s.network, SoqNetwork.testnet);
-    expect(s.address, stagenetAddress);
+    expect(s.address, testnetAddress);
     expect(hosts().intersection(_mainnetHosts), isEmpty);
-    expect(hosts().difference(_stagenetHosts), isEmpty);
+    expect(hosts().difference(_testnetHosts), isEmpty);
   });
 
   test('an existing mainnet install boots on mainnet and talks only to mainnet hosts',
@@ -210,17 +203,17 @@ void main() {
     expect(s.network, SoqNetwork.mainnet);
     expect(s.address, mainnetAddress);
     expect(hosts(), isNotEmpty, reason: 'boot refreshes the balance');
-    expect(hosts().intersection(_stagenetHosts), isEmpty,
-        reason: 'a mainnet wallet must not query a stagenet host at boot');
+    expect(hosts().intersection(_testnetHosts), isEmpty,
+        reason: 'a mainnet wallet must not query a testnet host at boot');
     expect(hosts().difference(_mainnetHosts), isEmpty);
   });
 
-  test('creating a wallet on a new install stores mainnet and an sq1 address', () async {
+  test('creating a wallet on a new install stores mainnet and an jot1 address', () async {
     await _boot(container);
     await container.read(walletProvider.notifier).createWallet('Test');
     final s = container.read(walletProvider);
     expect(s.network, SoqNetwork.mainnet);
-    expect(s.address.startsWith('sq1'), isTrue);
+    expect(s.address.startsWith('jot1'), isTrue);
     expect(s.seedPhrase, isNotNull, reason: 'the backup screen reads the phrase');
     expect(secureStore['soq_network_v2'], 'mainnet');
     expect(secureStore['soq_address_v2'], s.address);
@@ -229,19 +222,19 @@ void main() {
     expect(hosts().difference(_mainnetHosts), isEmpty);
   });
 
-  test('a stagenet install reads its own UTXO and history partitions', () async {
-    storeWallet(SoqNetwork.testnet, stagenetAddress);
-    secureStore['soq_utxo_set_stagenet'] = _cachedUtxoJson(stagenetAddress);
-    SharedPreferences.setMockInitialValues({'soqshield_tx_history_stagenet': _historyJson()});
+  test('a testnet install reads its own UTXO and history partitions', () async {
+    storeWallet(SoqNetwork.testnet, testnetAddress);
+    secureStore['soq_utxo_set_testnet'] = _cachedUtxoJson(testnetAddress);
+    SharedPreferences.setMockInitialValues({'soqshield_tx_history_testnet': _historyJson()});
     final s = await _boot(container);
-    expect(s.balance, 5.0, reason: 'the cached stagenet output is read at boot');
+    expect(s.balance, 5.0, reason: 'the cached testnet output is read at boot');
     expect(s.recentTransactions.length, 1);
   });
 
-  test('a mainnet install never reads the stagenet partitions', () async {
+  test('a mainnet install never reads the testnet partitions', () async {
     storeWallet(SoqNetwork.mainnet, mainnetAddress);
-    secureStore['soq_utxo_set_stagenet'] = _cachedUtxoJson(stagenetAddress);
-    SharedPreferences.setMockInitialValues({'soqshield_tx_history_stagenet': _historyJson()});
+    secureStore['soq_utxo_set_testnet'] = _cachedUtxoJson(testnetAddress);
+    SharedPreferences.setMockInitialValues({'soqshield_tx_history_testnet': _historyJson()});
     final s = await _boot(container);
     expect(s.balance, 0);
     expect(s.recentTransactions, isEmpty);
@@ -251,7 +244,7 @@ void main() {
     storeWallet(SoqNetwork.mainnet, mainnetAddress);
     SharedPreferences.setMockInitialValues({
       'soqshield_tx_history_mainnet': _historyJson(),
-      'soqshield_tx_history_stagenet': _historyJson(),
+      'soqshield_tx_history_testnet': _historyJson(),
     });
     await _boot(container);
     await container.read(walletProvider.notifier).wipeWallet();
@@ -266,7 +259,7 @@ void main() {
     }
   });
 
-  test('switching an existing install to stagenet re-points every host and carries no rows', () async {
+  test('switching an existing install to testnet re-points every host and carries no rows', () async {
     storeWallet(SoqNetwork.mainnet, mainnetAddress);
     SharedPreferences.setMockInitialValues({'soqshield_tx_history_mainnet': _historyJson()});
     final booted = await _boot(container);
@@ -276,34 +269,30 @@ void main() {
     await _settle();
     final s = container.read(walletProvider);
     expect(s.network, SoqNetwork.testnet);
-    expect(s.address, stagenetAddress);
-    expect(secureStore['soq_network_v2'], 'stagenet');
+    expect(s.address, testnetAddress);
+    expect(secureStore['soq_network_v2'], 'testnet');
     expect(s.recentTransactions, isEmpty, reason: 'the mainnet rows stay in the mainnet partition');
     expect(s.pendingBalance, 0);
     expect(hosts().intersection(_mainnetHosts), isEmpty);
-    expect(hosts().difference(_stagenetHosts), isEmpty);
+    expect(hosts().difference(_testnetHosts), isEmpty);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('soqshield_tx_history_stagenet'), isNull,
+    expect(prefs.getString('soqshield_tx_history_testnet'), isNull,
         reason: 'nothing of the old network is written into the new partition');
   });
 
   test('a refresh in flight across a switch writes nothing into the new network', () async {
-    // The mainnet balance answer is held until after the switch to stagenet
-    // has completed against immediate stagenet answers; releasing it must not
-    // land 42 SOQ in the stagenet state.
+    // The mainnet balance answer is held until after the switch to testnet
+    // has completed. Testnet has no configured gateway.
     final hold = Completer<void>();
     String body(Map<String, dynamic> m) => jsonEncode(m);
     final client = MockClient((req) async {
       final p = req.url.path;
       if (req.method != 'GET') return http.Response('rpc refused', 400);
-      if (p == '/api/v2/multi-balance/$mainnetAddress') {
+      if (p == '/api/v2/balance/$mainnetAddress') {
         await hold.future;
-        return http.Response(body({'soq': {'confirmed': 4200000000, 'unconfirmed': 0, 'confirmed_soq': 42.0, 'unconfirmed_soq': 0.0}}), 200);
+        return http.Response(body({'confirmed': 4200000000, 'unconfirmed': 0}), 200);
       }
-      if (p == '/api/v2/multi-balance/$stagenetAddress') {
-        return http.Response(body({'soq': {'confirmed': 0, 'unconfirmed': 0, 'confirmed_soq': 0.0, 'unconfirmed_soq': 0.0}}), 200);
-      }
-      if (p == '/api/v2/tip') return http.Response(body({'height': 777}), 200);
+      if (p == '/api/v2/tip') return http.Response(body({'height': 777, 'genesis': SoqNetwork.mainnet.genesisHash}), 200);
       if (p.startsWith('/api/v2/utxos/')) return http.Response(body({'utxos': []}), 200);
       if (p.startsWith('/api/v2/history/')) return http.Response(body({'transactions': []}), 200);
       return http.Response('not found', 404);
@@ -320,12 +309,12 @@ void main() {
     await _boot(container);
     await container.read(walletProvider.notifier).setNetwork(SoqNetwork.testnet);
     await _settle();
-    expect(container.read(walletProvider).blockHeight, 777);
+    expect(container.read(walletProvider).blockHeight, 0);
     hold.complete();
     await _settle();
     final s = container.read(walletProvider);
     expect(s.network, SoqNetwork.testnet);
-    expect(s.balance, 0, reason: 'the held mainnet answer must not reach the stagenet state');
-    expect(s.blockHeight, 777);
+    expect(s.balance, 0, reason: 'the held mainnet answer must not reach the testnet state');
+    expect(s.blockHeight, 0);
   });
 }

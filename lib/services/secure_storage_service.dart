@@ -53,12 +53,6 @@ class SecureStorageService {
   static const _keyBackupConfirmed = 'soq_backup_confirmed_v2';
   static const _keyNetwork = 'soq_network_v2';
   static const _keyCreatedAt = 'soq_key_created_v2';
-  // The one-time move to Mainnet after block 1 (13 October 2026): 'moved' when
-  // the stored network was changed, 'kept' when it was Mainnet already; and
-  // whether the member dismissed the notice that explains the move.
-  static const _keyMainnetSwitch = 'soq_mainnet_switch_v1';
-  static const _keyMainnetSwitchNoticeDismissed =
-      'soq_mainnet_switch_notice_dismissed_v1';
 
   /// The wallet list, and which of them is open.
   static const _keyRegistry = 'soq_wallets_v1';
@@ -131,9 +125,8 @@ class SecureStorageService {
   }) async {
     await _writeSecrets(_walletId,
         mnemonic: mnemonic, keys: keys, network: network);
-    // The registry row follows: a restore, a network switch and the boot
-    // migration all land here, and a row left on the old address shows a
-    // stale address and lets an import of the same phrase through.
+    // Keep the registry address in sync when a wallet is restored or its
+    // network changes.
     try {
       await recordOpenWallet(address: keys.address, network: network);
     } catch (e) {
@@ -188,39 +181,6 @@ class SecureStorageService {
       (network) => network.name == name,
       orElse: () => SoqNetwork.mainnet,
     );
-  }
-
-  /// Store the network alone, for the one-time move to Mainnet at boot.
-  Future<void> writeNetwork(SoqNetwork network) async {
-    await _storage.write(key: _k(_keyNetwork), value: network.name);
-  }
-
-  /// The one-time move to Mainnet: null when it has not been decided on this
-  /// install, 'moving' while the move is being written (the stored network
-  /// may or may not be Mainnet yet; the next boot completes the move),
-  /// 'moved' when the stored network was changed to Mainnet, 'kept' when it
-  /// was Mainnet already.
-  Future<String?> readMainnetSwitch() async {
-    return _storage.read(key: _keyMainnetSwitch);
-  }
-
-  /// Recorded before the stored network is rewritten, so a move interrupted
-  /// by a failed write is completed at the next boot and still shows the
-  /// notice, instead of reading as an install that was on Mainnet already.
-  Future<void> markMainnetSwitchMoving() async {
-    await _storage.write(key: _keyMainnetSwitch, value: 'moving');
-  }
-
-  Future<void> markMainnetSwitch({required bool moved}) async {
-    await _storage.write(key: _keyMainnetSwitch, value: moved ? 'moved' : 'kept');
-  }
-
-  Future<bool> isMainnetSwitchNoticeDismissed() async {
-    return await _storage.read(key: _keyMainnetSwitchNoticeDismissed) == 'true';
-  }
-
-  Future<void> dismissMainnetSwitchNotice() async {
-    await _storage.write(key: _keyMainnetSwitchNoticeDismissed, value: 'true');
   }
 
   /// Read the stored account index.
@@ -587,23 +547,11 @@ class SecureStorageService {
   /// Wipe all wallet data from this device. IRREVERSIBLE.
   /// User must have their seed phrase to recover.
   ///
-  /// SS-10: uses `deleteAll()` rather than deleting a fixed list of named keys.
-  /// The old named-key list missed the XMSS vault seed (`xmss_vault_seed_v1`),
-  /// which `XmssKeyManager` writes to this SAME secure-storage namespace
-  /// (identical Android `encryptedSharedPreferences` + iOS accessibility
-  /// options) — so a "wiped" device leaked the prior user's fund-controlling
-  /// vault seed. `deleteAll()` clears the mnemonic, the vault seed, and any
-  /// future secret in this namespace, and can't drift out of sync.
-  ///
-  /// Earlier builds also wrote identity and swap state through a default
-  /// storage instance ([legacyDefaultKeys]). On iOS those items carry the
-  /// default keychain accessibility, which this instance's `deleteAll` does
-  /// not match, so a wipe deletes each by name through the shared instance,
-  /// which has that accessibility.
+  /// Clears the wallet secret namespace and device settings that use
+  /// a separate iOS keychain accessibility class.
   Future<void> wipeWallet() async {
     await _storage.deleteAll();
     for (final key in [
-      ...legacyDefaultKeys,
       ...sessionKeys,
       ...displayKeys,
       ...addressBookKeys,
@@ -647,16 +595,7 @@ class SecureStorageService {
     'soq_address_book_v1',
   ];
 
-  /// Keys the 2.1 build wrote through a default storage instance: the social
-  /// sign-in session and the pending treasury swap. Neither feature exists in
-  /// this build; a wipe still has to remove what an upgrade carried over.
-  static const legacyDefaultKeys = [
-    'soq_social_provider',
-    'soq_social_user_id',
-    'soq_social_email',
-    'soq_social_display_name',
-    'soq_pending_swap_v1',
-  ];
+
 }
 
 /// The wallet being added is already on this device.

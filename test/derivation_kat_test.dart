@@ -6,7 +6,7 @@ import 'package:soqushield/models/wallet_keys.dart';
 
 // Known-answer vectors generated with Jotcoin Core ML-DSA-44.
 void main() {
-  test('KeyService matches the canonical derivation vectors', () async {
+  test('KeyService matches the Jotcoin Core derivation vectors', () async {
     final kat = jsonDecode(File('test/derivation.kat.json').readAsStringSync())
         as Map<String, dynamic>;
     final mnemonic = kat['mnemonic'] as String;
@@ -15,14 +15,27 @@ void main() {
     final seed = SeedPhrase(words: mnemonic.split(' '), backupConfirmed: true);
 
     for (final v in (kat['vectors'] as List).cast<Map<String, dynamic>>()) {
+      final network = SoqNetwork.values.byName(v['network'] as String);
+      final index = v['accountIndex'] as int;
+      final account = (v['account'] as int?) ?? 0;
+      final change = (v['change'] as int?) ?? 0;
       final keys = await ks.deriveFromMnemonic(
         seed,
-        network: v['network'] == 'mainnet' ? SoqNetwork.mainnet : SoqNetwork.testnet,
-        accountIndex: v['accountIndex'] as int,
+        network: network,
+        accountIndex: index,
+        account: account,
+        change: change,
       );
-      expect(keys.address, v['address'],
-          reason: 'DERIVATION DRIFT: ${v['network']} idx${v['accountIndex']} — '
-              'app no longer matches the node/web canonical address');
+      expect(keys.address, v['address']);
+      expect(keys.derivationPath, "m/44'/4869972'/${account}'/$change/$index");
+      final (pk, sk) = await ks.deriveNativeKeyPair(
+        seed, accountIndex: index, account: account, change: change,
+      );
+      try {
+        expect(pk, keys.publicKey);
+      } finally {
+        sk.fillRange(0, sk.length, 0);
+      }
     }
   });
 }

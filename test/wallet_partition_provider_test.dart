@@ -67,10 +67,10 @@ void main() {
   final kat = jsonDecode(File('test/derivation.kat.json').readAsStringSync())
       as Map<String, dynamic>;
   final mnemonic = kat['mnemonic'] as String;
-  final mainnetAddress = (kat['vectors'] as List)
+  final firstMainnetVector = (kat['vectors'] as List)
       .cast<Map<String, dynamic>>()
-      .firstWhere((v) => v['network'] == 'mainnet' && v['accountIndex'] == 0)[
-          'address'] as String;
+      .firstWhere((v) => v['network'] == 'mainnet' && v['accountIndex'] == 0);
+  final mainnetAddress = firstMainnetVector['address'] as String;
 
   late ProviderContainer container;
 
@@ -93,11 +93,10 @@ void main() {
   void storeTwoWallets({required String active}) {
     secureStore['soq_mnemonic_v2'] = mnemonic;
     secureStore['soq_address_v2'] = mainnetAddress;
-    secureStore['soq_deriv_path_v2'] = "m/44'/21329'/0'/0/0";
+    secureStore['soq_deriv_path_v2'] = "m/44'/4869972'/0'/0/0";
     secureStore['soq_account_index_v2'] = '0';
     secureStore['soq_backup_confirmed_v2'] = 'true';
     secureStore['soq_network_v2'] = 'mainnet';
-    secureStore['soq_mainnet_switch_v1'] = 'kept';
     secureStore['soq_wallets_v1'] = jsonEncode([
       WalletRecord(
         id: WalletRecord.primaryId,
@@ -109,7 +108,7 @@ void main() {
       WalletRecord(
         id: 'w2',
         name: 'Second',
-        address: 'sq1second',
+        address: 'jot1second',
         network: SoqNetwork.mainnet,
         createdAt: DateTime(2026),
       ).toJson(),
@@ -148,7 +147,7 @@ void main() {
   test("2. a wipe deletes every registered wallet's coins by name", () async {
     storeTwoWallets(active: WalletRecord.primaryId);
     secureStore['soq_w_w2_soq_utxo_set_mainnet'] =
-        jsonEncode([_cachedUtxo('sq1second', 5.0)]);
+        jsonEncode([_cachedUtxo('jot1second', 5.0)]);
     await _boot(container);
 
     await container.read(walletProvider.notifier).wipeWallet();
@@ -165,8 +164,8 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'soqshield_tx_history_mainnet': '[]',
       'soq_w_w2_soqshield_tx_history_mainnet': '[]',
-      'soq_w_w2_soqshield_tx_history_stagenet': '[]',
-      'soq_w_0123abcd_soqshield_tx_history_stagenet': '[]',
+      'soq_w_w2_soqshield_tx_history_testnet': '[]',
+      'soq_w_0123abcd_soqshield_tx_history_testnet': '[]',
     });
     await _boot(container);
 
@@ -234,7 +233,8 @@ void main() {
         for (final w in rows)
           (w.id == k.id
                   ? w.copyWith(
-                      network: other, address: katAddress(other.name, 0))
+                      network: other,
+                      address: katAddress(other.name, 0))
                   : w)
               .toJson(),
       ]);

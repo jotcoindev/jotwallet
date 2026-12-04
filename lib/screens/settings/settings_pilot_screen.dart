@@ -245,7 +245,7 @@ class _SettingsPilotScreenState extends ConsumerState<SettingsPilotScreen> {
         final bytes = await backup.exportBackup(password);
         if (bytes != null) {
           await Clipboard.setData(
-              ClipboardData(text: 'soqbackup:${base64Encode(bytes)}'));
+              ClipboardData(text: 'jotbackup:${base64Encode(bytes)}'));
           if (ctx.mounted) Navigator.pop(ctx);
           _showSnack('Backup copied to clipboard (share unavailable)');
         }

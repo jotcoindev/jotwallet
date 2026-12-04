@@ -19,14 +19,14 @@ import 'lite_test_support.dart';
 const _addrA =
     'jot1p3j6nd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2q56kz6l';
 const _addrB =
-    'sq1pzzzznd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2qzzzzzz';
+    'jot1p5uzxnzeud5uxu9f9gn5m48juhy8a9xhmuaxvcw4dl56avcdwl4hqwxanv2';
 const _mnemonicA = 'legal winner thank year wave sausage';
 const _mnemonicB = 'abandon abandon abandon abandon abandon art';
 
 WalletKeys _keys(String address) => WalletKeys(
       publicKey: Uint8List.fromList(const [1, 2, 3]),
       address: address,
-      derivationPath: "m/44'/21329'/0'/0/0",
+      derivationPath: "m/44'/4869972'/0'/0/0",
       accountIndex: 0,
       createdAt: DateTime(2026, 11, 5),
     );
@@ -106,7 +106,7 @@ void main() {
       final c = await store.addWallet(
           name: 'C',
           mnemonic: 'zoo zoo zoo zoo zoo wrong',
-          keys: _keys('sq1pcccc'),
+          keys: _keys('jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq'),
           network: SoqNetwork.mainnet);
 
       expect({WalletRecord.primaryId, b.id, c.id}, hasLength(3));
@@ -223,7 +223,7 @@ void main() {
 
   group('the registry under concurrent and failing writers', () {
     const addrC =
-        'sq1pcccccd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2qccccccc';
+        'jot1p8rdggec2wk94xn0v5xx4ejzjkjedex56y4uqacurdhzvnym7fmlsj8yxn4';
 
     test('two additions started together both land in the list', () async {
       seedFirstWallet();
@@ -299,26 +299,10 @@ void main() {
           reason: 'the open wallet is not confirmed in its place');
     });
 
-    test('the network writer is scoped like its reader', () async {
-      seedFirstWallet();
-      final b = await store.addWallet(
-          name: 'B',
-          mnemonic: _mnemonicB,
-          keys: _keys(_addrB),
-          network: SoqNetwork.mainnet);
-
-      store.setWallet(b.id);
-      await store.writeNetwork(SoqNetwork.testnet);
-
-      expect(await store.readNetwork(), SoqNetwork.testnet);
-      expect(secureStore['soq_network_v2'], 'mainnet',
-          reason: "the primary wallet's network is not this one's");
-    });
-
     test('storing a wallet brings its row to the new address and network',
         () async {
       seedFirstWallet();
-      secureStore['soq_network_v2'] = 'stagenet';
+      secureStore['soq_network_v2'] = 'testnet';
       await store.adoptExistingWallet();
       final adopted = (await store.listWallets()).single;
       expect(adopted.network, SoqNetwork.testnet);

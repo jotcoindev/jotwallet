@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:share_plus/share_plus.dart';
 
-/// Hands an encrypted backup to the system share sheet as a `.soqbackup`
+/// Hands an encrypted backup to the system share sheet as a `.jotbackup`
 /// file through [folder], the app's temporary folder, and removes the app's
 /// copy once the sheet has closed, whether the share succeeded or failed,
 /// so the backup rests nowhere the app itself keeps. Any copy a previous
@@ -25,7 +25,7 @@ Future<void> handOffBackup(
 }) async {
   await _sweep(folder);
   final stamp = DateTime.now().millisecondsSinceEpoch;
-  final file = File('${folder.path}/soqushield_backup_$stamp.soqbackup');
+  final file = File('${folder.path}/jotwallet_backup_$stamp.jotbackup');
   try {
     await file.writeAsBytes(bytes, flush: true);
     await share(XFile(file.path));
@@ -51,8 +51,8 @@ Future<void> _sweep(Directory folder) async {
     await for (final entity in folder.list()) {
       final name = entity.uri.pathSegments.last;
       if (entity is File &&
-          name.startsWith('soqushield_backup_') &&
-          name.endsWith('.soqbackup')) {
+          name.startsWith('jotwallet_backup_') &&
+          name.endsWith('.jotbackup')) {
         await _remove(entity);
       }
     }

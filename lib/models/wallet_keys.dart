@@ -18,7 +18,7 @@ class WalletKeys {
   /// BIP-44 derivation path: m/44'/4869972'/account'/change/index
   final String derivationPath;
 
-  /// Account index for HD derivation
+  /// Final address index in the HD derivation path
   final int accountIndex;
 
   /// When this keypair was created
@@ -91,6 +91,13 @@ enum SoqNetwork {
       case SoqNetwork.testnet: return 'TESTNET RPC';
     }
   }
+
+  String get genesisHash => switch (this) {
+        SoqNetwork.mainnet =>
+          '5e75acddb491c5bcdb51e04574cf23ac7eb2778ebc88b20783924569732e7d9d',
+        SoqNetwork.testnet =>
+          '6bf5c9e898d1d3a592a7711fce36f9ceefbd0443fc1811fc230c932fce05d06d',
+      };
 
   /// Public HTTPS gateway for the selected Jotcoin Core network.
   String get gatewayUrl => switch (this) {

@@ -57,15 +57,8 @@ class WalletState {
   /// Seed phrase (only present immediately after creation, before backup)
   final SeedPhrase? seedPhrase;
 
-  /// Current network. Mainnet for a new install; an existing install keeps
-  /// the network it stored (SecureStorageService.readNetwork), except once:
-  /// the first boot after the update that followed block 1 moves an install
-  /// that stored Testnet to Mainnet and remembers that it did.
+  /// The wallet's selected Jotcoin network.
   final SoqNetwork network;
-
-  /// True while the notice about that one-time move is due: the install was
-  /// moved to Mainnet at boot and the member has not dismissed the notice.
-  final bool mainnetSwitchNotice;
 
   /// Whether seed phrase backup has been confirmed
   final bool backupConfirmed;
@@ -91,7 +84,6 @@ class WalletState {
     this.keys,
     this.seedPhrase,
     this.network = SoqNetwork.mainnet,
-    this.mainnetSwitchNotice = false,
     this.backupConfirmed = false,
     this.isInitialized = false,
     this.isLoading = false,
@@ -113,7 +105,6 @@ class WalletState {
     WalletKeys? keys,
     SeedPhrase? seedPhrase,
     SoqNetwork? network,
-    bool? mainnetSwitchNotice,
     bool? backupConfirmed,
     bool? isInitialized,
     bool? isLoading,
@@ -129,7 +120,6 @@ class WalletState {
       keys: keys ?? this.keys,
       seedPhrase: clearSeedPhrase ? null : (seedPhrase ?? this.seedPhrase),
       network: network ?? this.network,
-      mainnetSwitchNotice: mainnetSwitchNotice ?? this.mainnetSwitchNotice,
       backupConfirmed: backupConfirmed ?? this.backupConfirmed,
       isInitialized: isInitialized ?? this.isInitialized,
       isLoading: isLoading ?? this.isLoading,
@@ -234,41 +224,6 @@ class WalletNotifier extends Notifier<WalletState> {
     TxHistoryService.setNetwork(network);
   }
 
-  /// The one-time move to Mainnet, decided once per install and remembered:
-  /// an install that stored Testnet (or nothing, which reads as Testnet)
-  /// moves to Mainnet on its first boot after the update that followed
-  /// block 1 and the stored network is rewritten; an install already on
-  /// Mainnet is marked 'kept'. Once marked, the stored network is honoured
-  /// as it is, so a member who switches back to Testnet stays there.
-  ///
-  /// The move is three writes: the 'moving' marker, the network, then
-  /// 'moved'. A failed write fails this boot, and the next boot recovers:
-  /// with no marker nothing was changed and the move starts again; with
-  /// 'moving' the move is completed (the network write is repeated, which
-  /// is harmless) and the notice still shows.
-  Future<SoqNetwork> _launchDefault(SoqNetwork stored) async {
-    final decided = await _storageService.readMainnetSwitch();
-    if (decided != null && decided != 'moving' && stored == SoqNetwork.mainnet) {
-      return stored;
-    }
-    if (decided == null && stored == SoqNetwork.mainnet) {
-      await _storageService.markMainnetSwitch(moved: false);
-      return stored;
-    }
-    if (decided == null) await _storageService.markMainnetSwitchMoving();
-    await _storageService.writeNetwork(SoqNetwork.mainnet);
-    await _storageService.markMainnetSwitch(moved: true);
-    debugPrint('BOOT[2/5] Stored network ${stored.name} moved to mainnet once');
-    return SoqNetwork.mainnet;
-  }
-
-  /// The member dismissed the notice about the one-time move; it stays
-  /// dismissed across restarts.
-  Future<void> dismissMainnetSwitchNotice() async {
-    await _storageService.dismissMainnetSwitchNotice();
-    state = state.copyWith(mainnetSwitchNotice: false);
-  }
-
   /// Point the cached coin set and the history at [walletId]'s partition.
   ///
   /// ⛔ Call this BEFORE anything is read. The secrets, the coin set and the
@@ -325,13 +280,7 @@ class WalletNotifier extends Notifier<WalletState> {
         return;
       }
 
-      // The stored network, after the one-time move to Mainnet that the
-      // first boot after block 1 (13 October 2026) applies to an install
-      // that stored Testnet or nothing; a member's later switch back is kept.
-      final network = await _launchDefault(await _storageService.readNetwork());
-      final mainnetSwitchNotice =
-          await _storageService.readMainnetSwitch() == 'moved' &&
-              !await _storageService.isMainnetSwitchNoticeDismissed();
+      final network = await _storageService.readNetwork();
       final accountIndex = await _storageService.readAccountIndex();
       final backupConfirmed = await _storageService.isBackupConfirmed();
 
@@ -346,33 +295,8 @@ class WalletNotifier extends Notifier<WalletState> {
         accountIndex: accountIndex,
       );
 
-      // ── Stored address differs from the derived one ──
-      // Either the key derivation algorithm changed (Round 3 → FIPS 204) or
-      // the network moved (the one-time move to Mainnet derives the jot1
-      // address of the same seed). The stored network's UTXO partition may
-      // hold outputs of the old address, unspendable by the new one: clear
-      // that partition and store the new address. The other network's
-      // partition is untouched; it is the right cache for a switch back.
-      // Every service follows the STORED network before anything is loaded,
-      // cleared or fetched, so a mainnet wallet never reads or clears the
-      // testnet partition or queries the testnet indexer at boot.
       _applyNetwork(network);
       _utxoService.setNetworkSync(network);
-
-      final storedAddress = await _storageService.readAddress();
-      if (storedAddress != null && storedAddress != keys.address) {
-        debugPrint('MIGRATION: Stored address differs (key algorithm or network change)');
-        debugPrint('  Old address: $storedAddress');
-        debugPrint('  New address: ${keys.address}');
-        await _utxoService.clear();
-        // Update stored address to new FIPS 204 address
-        await _storageService.storeWallet(
-          mnemonic: mnemonic,
-          keys: keys,
-          network: network,
-        );
-        debugPrint('MIGRATION: Stale UTXO cache cleared, address updated');
-      }
 
       // The registry row follows the derived address and the network, so
       // the wallet list and the duplicate check read what is open now.
@@ -383,7 +307,7 @@ class WalletNotifier extends Notifier<WalletState> {
         debugPrint('BOOT: registry row not updated: $e');
       }
 
-      // Load UTXO set (empty after migration, populated on first refresh)
+      // Load the selected wallet’s cached Jotcoin outputs.
       await _utxoService.load();
 
       debugPrint('BOOT[3/5] Wallet loaded — address: ${keys.address}');
@@ -394,7 +318,6 @@ class WalletNotifier extends Notifier<WalletState> {
       state = WalletState(
         keys: keys,
         network: network,
-        mainnetSwitchNotice: mainnetSwitchNotice,
         backupConfirmed: backupConfirmed,
         isInitialized: true,
         isLoading: false,
@@ -437,9 +360,6 @@ class WalletNotifier extends Notifier<WalletState> {
         keys: keys,
         network: state.network,
       );
-      // A wallet created on this build is a decided install: the one-time
-      // move to Mainnet never applies to it, whatever network it picks later.
-      await _storageService.markMainnetSwitch(moved: false);
 
       _applyNetwork(state.network);
       _applyWallet(WalletRecord.primaryId);
@@ -525,8 +445,7 @@ class WalletNotifier extends Notifier<WalletState> {
       // the network its wallet was last on, which need not be this one.
       final addressOn = <SoqNetwork, String>{state.network: keys.address};
       for (final n in SoqNetwork.values) {
-        addressOn[n] ??=
-            (await _keyService.deriveFromMnemonic(seed, network: n)).address;
+        addressOn[n] ??= _keyService.deriveAddress(keys.publicKey, n);
       }
       // The duplicate check runs inside the registry queue, after the
       // pre-registry wallet is adopted: a wallet created or restored moments
@@ -634,7 +553,7 @@ class WalletNotifier extends Notifier<WalletState> {
       _applyWallet(id);
 
       // 5. This wallet's own network before anything is read or fetched.
-      const network = SoqNetwork.mainnet;
+      final network = await _storageService.readNetwork();
       _applyNetwork(network);
       _utxoService.setNetworkSync(network);
 
@@ -779,8 +698,6 @@ class WalletNotifier extends Notifier<WalletState> {
         network: state.network,
       );
       await _storageService.confirmBackup();
-      // A restored wallet is a decided install too (see createWallet).
-      await _storageService.markMainnetSwitch(moved: false);
 
       _applyNetwork(state.network);
       _applyWallet(WalletRecord.primaryId);
@@ -880,12 +797,8 @@ class WalletNotifier extends Notifier<WalletState> {
           final electrumUtxos = await _balanceService.getUtxos(state.address);
           if (stale()) return;
           debugPrint('REFRESH[3/3] Got ${electrumUtxos.length} UTXOs');
-          for (final utxo in electrumUtxos) {
-            await _utxoService.addUtxo(utxo);
-            // Each add awaits secure storage; a switch during one must stop
-            // the rest from landing in the new network's partition.
-            if (stale()) return;
-          }
+          await _utxoService.syncFromRemote(electrumUtxos);
+          if (stale()) return;
 
           // Sync transaction history from ElectrumX → Activity feed
           await _syncTransactionHistory(tip, electrumUtxos, generation);
@@ -1241,7 +1154,10 @@ class WalletNotifier extends Notifier<WalletState> {
 
       final chainHistory = await _balanceService.getHistory(state.address);
       if (generation != _refreshGeneration) return;
-      if (chainHistory.isEmpty) return;
+      final confirmations = {
+        for (final entry in chainHistory)
+          entry.txid: entry.confirmationsAt(tipHeight),
+      };
 
       // Build a set of txids we already know about
       final knownTxids = state.recentTransactions.map((t) => t.txid).toSet();
@@ -1295,7 +1211,7 @@ class WalletNotifier extends Notifier<WalletState> {
       final newTxs = <WalletTransaction>[];
       for (final entry in chainHistory) {
         if (knownTxids.contains(entry.txid)) continue;
-        final confs = entry.height > 0 ? tipHeight - entry.height + 1 : 0;
+        final confs = entry.confirmationsAt(tipHeight);
 
         final tx = await parsedTx(entry.txid);
         if (tx == null) {
@@ -1361,9 +1277,22 @@ class WalletNotifier extends Notifier<WalletState> {
       // belong to the old network and must not reach the new partition.
       if (generation != _refreshGeneration) return;
 
-      if (newTxs.isNotEmpty) {
-        debugPrint('HISTORY: Discovered ${newTxs.length} new incoming TX(s)');
-        final merged = [...newTxs, ...state.recentTransactions]
+      var changed = newTxs.isNotEmpty;
+      final updated = state.recentTransactions.map((transaction) {
+        final count = confirmations[transaction.txid] ?? 0;
+        if (count == transaction.confirmations) return transaction;
+        changed = true;
+        return WalletTransaction(
+          txid: transaction.txid,
+          type: transaction.type,
+          amount: transaction.amount,
+          timestamp: transaction.timestamp,
+          confirmations: count,
+        );
+      }).toList();
+
+      if (changed) {
+        final merged = [...newTxs, ...updated]
           ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
         // Cap at 100 entries
         final capped = merged.length > 100 ? merged.sublist(0, 100) : merged;
@@ -1425,7 +1354,7 @@ class WalletNotifier extends Notifier<WalletState> {
     // from the registry before the wipe below removes it.
     await _utxoService.clearAll();
     await _utxoService.clearWallets(await _registeredWalletIds());
-    await _storageService.wipeWallet(); // SS-10: deleteAll() also clears the XMSS vault seed
+    await _storageService.wipeWallet();
     await TxHistoryService.clear(); // F14
     await _wipeResidualPrefsData(); // SS-10: clear residual SharedPreferences data
     state = const WalletState();
@@ -1436,20 +1365,7 @@ class WalletNotifier extends Notifier<WalletState> {
   static final _walletHistoryKey =
       RegExp(r'^soq_w_[^_]+_soqshield_tx_history_');
 
-  /// SS-10: remove residual per-user data from SharedPreferences so a resold
-  /// device carries nothing over to the next owner, across every network
-  /// partition. The secure-storage namespace (mnemonic + XMSS vault seed) is
-  /// wiped separately via SecureStorageService.wipeWallet(); this covers the
-  /// plaintext SharedPreferences surface, including the keys earlier builds
-  /// wrote for features this build no longer carries:
-  ///   - `soqshield_tx_history_<network>` (the other network's history;
-  ///     TxHistoryService.clear() covers only the current one)
-  ///   - `soqshield_lightning_*` (pre-Opt2 legacy channel state)
-  ///   - `soqshield_channels_<network>` (self-custody channels)
-  ///   - `soq_sns_cache_<network>` (SNS name-resolution cache)
-  ///   - `soqushield_quests_*` (quest/badge progress)
-  ///   - `soq_w_<id>_soqshield_tx_history_<network>` (every other wallet's
-  ///     history, on every network)
+  /// Remove transaction history from every wallet and Jotcoin network.
   Future<void> _wipeResidualPrefsData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1457,11 +1373,7 @@ class WalletNotifier extends Notifier<WalletState> {
           .getKeys()
           .where((k) =>
               k.startsWith('soqshield_tx_history_') ||
-              _walletHistoryKey.hasMatch(k) ||
-              k.startsWith('soqshield_lightning_') ||
-              k.startsWith('soqshield_channels_') ||
-              k.startsWith('soq_sns_cache_') ||
-              k.startsWith('soqushield_quests_'))
+              _walletHistoryKey.hasMatch(k))
           .toList();
       for (final k in stale) {
         await prefs.remove(k);

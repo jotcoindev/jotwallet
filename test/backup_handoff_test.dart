@@ -24,11 +24,11 @@ void main() {
 
   test('the copy feeds the sheet, is gone after it, and a stale copy goes first',
       () async {
-    final stale = File('${folder.path}/soqushield_backup_1.soqbackup')
+    final stale = File('${folder.path}/jotwallet_backup_1.jotbackup')
       ..writeAsStringSync('left by a dead process');
     final other = File('${folder.path}/unrelated.txt')..writeAsStringSync('x');
     final cache = Directory('${folder.path}/share_plus')..createSync();
-    final pluginCopy = File('${cache.path}/copy.soqbackup')
+    final pluginCopy = File('${cache.path}/copy.jotbackup')
       ..writeAsStringSync('the plugin\'s copy');
     String? shared;
     await handOffBackup(Uint8List.fromList([1, 2, 3]), folder: folder,
@@ -39,7 +39,7 @@ void main() {
       expect(stale.existsSync(), isFalse,
           reason: 'a copy a previous export left is gone before the sheet');
     });
-    expect(shared, endsWith('.soqbackup'));
+    expect(shared, endsWith('.jotbackup'));
     expect(File(shared!).existsSync(), isFalse,
         reason: 'the app\'s copy is gone once the sheet has closed');
     expect(other.existsSync(), isTrue, reason: 'nothing else is touched');

@@ -245,7 +245,6 @@ class TxBuilder {
 
       // 6. Broadcast
       debugPrint('TxBuilder: Broadcasting ${signedTx.length ~/ 2} bytes');
-      debugPrint('TxBuilder: Raw hex (first 200): ${signedTx.substring(0, signedTx.length.clamp(0, 200))}...');
 
       // SB-6: once sendRawTransaction returns a txid, the funds have MOVED — the
       // send has succeeded. Broadcast is its own try/catch; only a broadcast

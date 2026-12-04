@@ -8,61 +8,31 @@ with ML-DSA-44. The Android app uses the HTTPS gateway at
 See [the Jotcoin gateway setup](gateway/README.md) for the seed node RPC settings,
 HTTPS configuration, and Android build command.
 
-## Upstream SoquShield documentation
+## Wallet and recovery
 
-SoquShield is the self-custodial wallet for Soqucoin, a Layer 1 network built on post-quantum cryptography. Keys are generated and held on the device, and every transaction is signed on the device with ML-DSA-44 (FIPS 204), using the node's own C implementation through FFI. Soqucoin Labs never holds your funds and cannot move them.
+- Create or restore a wallet with a 24-word BIP-39 recovery phrase.
+- Exchange JOT using `jot1` addresses and locally signed ML-DSA-44 transactions.
+- Share a receive address by QR code and save recipients in the device address book.
+- Export an encrypted `.jotbackup` file protected by Argon2id and AES-256-GCM.
+- Read Mainnet balances, UTXOs and activity through the HTTPS Jotcoin gateway.
 
-This repository is the source of the app on Google Play and the App Store. The latest release is 2.6.1 (build 35). The Releases page carries its APK.
+Mainnet is the default. Testnet derives addresses with the `tjot1` prefix.
+The public gateway is configured for Mainnet.
 
-## What the app does
+## Jotwallet Android release
 
-- Create a wallet, or restore one from its 24 words
-- Back it up: the recovery phrase, and an encrypted `.soqbackup` file
-- Show the address as text or as a QR code
-- Fill in a recipient by scanning the QR code of their address
-- Keep an address book of the addresses you send to, on the device
-- Send and receive SOQ with post-quantum signatures
-- Optionally show what a balance is worth, in any of 22 currencies
-- Activity: the wallet's history, rebuilt from the chain after a restore
-- Network: the chain's block clock and public figures, and the pools that found its last 1,440 blocks, read from the public explorer
-- The Field Manual: the in-app user guide, no account needed
+The Android package is `org.jotcoin.bronzewallet`. Build `1.0.0+37` is
+prepared for the [Jotwallet releases page](https://github.com/jotcoindev/jotwallet/releases).
 
-## Money figures
-
-The money figure is off by default. Turn it on in Settings and a mainnet
-balance, the amount being typed on Send, and each Activity row carry what they
-are worth, in any of 22 currencies.
-
-The rate comes from a route Soqucoin caches. The app never contacts a market
-site itself. The request names a currency and nothing else. It carries no
-address and no balance. Each figure is shown with its source and its age, so it
-reads as a rate somebody published and not as the wallet's own valuation.
-
-There is no change figure and no chart. Nothing the wallet does is derived from
-the rate. Amounts, fees and coin selection stay in koinu. A rate the app cannot
-read is not shown at all, rather than falling back to `0.00`.
-
-Stagenet shows no money figure and makes no request. tSOQ is a test coin with
-no market. A real number beside it would be read as real money.
-
-## Networks
-
-A new wallet is created on Mainnet. Balances and sending are live. Stagenet is the public test network. It sits one tap away in Settings for practising with test coins.
-
-## Get the app
-
-- Google Play: https://play.google.com/store/apps/details?id=org.soqu.soqushield
-- Android APK: the [Releases](https://github.com/soqucoin/soqushield/releases) page. Every release lists the SHA-256 of its APK, and every APK is signed with the same key, so a release installs over the previous one.
-- iOS: [TestFlight](https://testflight.apple.com/join/tTUHeFmY)
-
-To check a downloaded APK:
+Check the APK against the published file checksum and verify its signing certificate.
 
 ```sh
-shasum -a 256 soqushield-v2.6.1-build35.apk
-apksigner verify --print-certs soqushield-v2.6.1-build35.apk
+sha256sum jotwallet-v1.0.0-build37.apk
+apksigner verify --print-certs jotwallet-v1.0.0-build37.apk
 ```
 
-The signing certificate's SHA-256 digest is `f274e1a60220ff095f9a4451cd0ac956450e9a0e3b619d44c1da10058830ede5`.
+The expected Jotwallet signing certificate SHA-256 is
+`5b65fe78a26c61f87ba176284645fdb2f716577decfac054d599bab2aa2b7ca9`.
 
 ## Build from source
 

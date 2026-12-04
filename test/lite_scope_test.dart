@@ -50,16 +50,7 @@ const _stagenetAddress =
 /// cannot creep back under any top-level domain and no infrastructure
 /// address sits in the tree. A name assembled from pieces at run time is
 /// not seen.
-const _allowedHosts = {
-  'mainnet-api.soqu.org',
-  'mainnet-rpc.soqu.org',
-  'staging-rpc.soqu.org',
-  'electrum.soqu.org',
-  'explorer.soqu.org',
-  'soqushield-api.research-c26.workers.dev',
-  'discord.gg',
-  'soqu.org',
-};
+const _allowedHosts = {'wallet.digitalbronze.org'};
 
 /// Dotted names under lib/ that are platform channels, not hosts. A channel
 /// is named in reverse-domain form, so the host scan sees it as a dotted
@@ -359,7 +350,7 @@ WalletState _wallet(SoqNetwork network, String address) => WalletState(
       keys: WalletKeys(
         publicKey: Uint8List(WalletKeys.pubKeySize),
         address: address,
-        derivationPath: "m/44'/21329'/0'/0/0",
+        derivationPath: "m/44'/4869972'/0'/0/0",
         accountIndex: 0,
         createdAt: DateTime(2026, 1, 1),
       ),
@@ -394,27 +385,6 @@ Future<void> _tearDownTree(WidgetTester tester) async {
 }
 
 String _read(String path) => File(path).readAsStringSync();
-
-/// A wallet notifier that records the notice dismissal the home screen sends.
-class _NoticeNotifier extends MockWalletNotifier {
-  _NoticeNotifier(super.s);
-  int dismissed = 0;
-  @override
-  Future<void> dismissMainnetSwitchNotice() async {
-    dismissed++;
-    state = state.copyWith(mainnetSwitchNotice: false);
-  }
-}
-
-Widget _scopedNotice(_NoticeNotifier notifier, Widget child) => ProviderScope(
-      overrides: [
-        authProvider.overrideWith(() => MockAuthNotifier(AuthStatus.authenticated)),
-        authServiceProvider.overrideWithValue(FakeAuthService()),
-        sessionProvider.overrideWith(MockSessionNotifier.new),
-        walletProvider.overrideWith(() => notifier),
-      ],
-      child: child,
-    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -793,10 +763,10 @@ void main() {
       // a literal inside an interpolation, a host after an interpolation, a
       // host under a file-name label, an infrastructure address.
       expect(dottedNames("final u = 'https://pump.fun/x';"), ['pump.fun']);
-      expect(dottedNames("Uri.https('mainnet-api.soqu.org.attacker.xyz', '/')"),
-          ['mainnet-api.soqu.org.attacker.xyz']);
-      expect(dottedNames("'https://evil_host.mainnet-api.soqu.org/'"),
-          ['evil_host.mainnet-api.soqu.org']);
+      expect(dottedNames("Uri.https('wallet.digitalbronze.org.attacker.xyz', '/')"),
+          ['wallet.digitalbronze.org.attacker.xyz']);
+      expect(dottedNames("'https://evil_host.wallet.digitalbronze.org/'"),
+          ['evil_host.wallet.digitalbronze.org']);
       expect(dottedNames("'Relay.Example.ORG'"), ['relay.example.org']);
       expect(dottedNames("// see docs.flutter.dev\nfinal x = 1;"), isEmpty,
           reason: 'a comment is not a literal');
@@ -824,7 +794,7 @@ void main() {
           reason: 'a literal inside an interpolation is read on its own');
       expect(dottedNames(r"'${f('pump' '.fun')}'"), ['pump.fun'],
           reason: 'adjacent literals inside an interpolation too');
-      expect(dottedNames(r"'it\'s api.soqupool.com'"), ['api.soqupool.com'],
+      expect(dottedNames(r"'it\'s api.example.com'"), ['api.example.com'],
           reason: 'an escaped quote does not end the literal');
       expect(dottedNames("r'a${bs}u002eb.cd'"), ['u002eb.cd'],
           reason: 'a raw literal has no escapes: the backslash and the u stay text');
@@ -851,41 +821,13 @@ void main() {
       }
     });
 
-    test('the explorer host is named only by the network endpoints, once, as '
-        'the bare https origin', () {
-      // The same host fronts the mainnet API and RPC origins on other ports,
-      // which the dotted-name scan does not read; this pins the one use. The
-      // names are read as the scan reads them (any case, escapes decoded,
-      // adjacent literals joined), so a spelling cannot slip past the pin.
-      final files = Directory('lib')
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart'));
-      for (final f in files) {
-        final src = _read(f.path);
-        final uses = literalNames(src)
-            .where((e) => e.$2 == 'explorer.soqu.org')
-            .toList();
-        if (f.path.endsWith('lib/models/wallet_keys.dart')) {
-          expect(uses.length, 1,
-              reason: 'the network endpoints name the explorer host once');
-          expect(src, contains("'https://explorer.soqu.org'"));
-        } else {
-          expect(uses, isEmpty,
-              reason: '${f.path} names the explorer host; only the network endpoints do');
-        }
-      }
-    });
-
-    test('the pool API host is named only by the weather service', () {
-      final files = Directory('lib')
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('lib/services/weather_service.dart'));
-      for (final f in files) {
-        expect(_read(f.path), isNot(contains('soqupool.com')),
-            reason: '${f.path} names the pool host; only the weather service reads it');
-      }
+    test('the configured HTTPS gateway has one default origin', () {
+      final src = _read('lib/models/wallet_keys.dart');
+      final uses = literalNames(src)
+          .where((entry) => entry.$2 == 'wallet.digitalbronze.org')
+          .toList();
+      expect(uses, hasLength(1));
+      expect(src, contains("'https://wallet.digitalbronze.org'"));
     });
 
     test('declares none of the removed packages', () {
@@ -930,68 +872,11 @@ void main() {
     });
   });
 
-  group('mainnet switch notice', () {
-    const card = Key('mainnet-switch-notice');
-    const dismiss = Key('mainnet-switch-notice-dismiss');
-    Future<void> settle(WidgetTester tester) async {
-      for (var i = 0; i < 5; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    }
-
-    testWidgets('shows on Mainnet when the move is undismissed, with GOT IT', (tester) async {
-      final n = _NoticeNotifier(_wallet(SoqNetwork.mainnet, _mainnetAddress).copyWith(mainnetSwitchNotice: true));
-      await tester.pumpWidget(_scopedNotice(n, const MaterialApp(home: HomePilotScreen())));
-      await settle(tester);
-      expect(find.byKey(card), findsOneWidget);
-      expect(find.text('GOT IT'), findsOneWidget);
-      expect(find.textContaining('opens on Mainnet'), findsOneWidget);
-      await _tearDownTree(tester);
-    });
-
-    testWidgets('stays hidden on Stagenet even while the move is undismissed', (tester) async {
-      final n = _NoticeNotifier(_wallet(SoqNetwork.testnet, _stagenetAddress).copyWith(mainnetSwitchNotice: true));
-      await tester.pumpWidget(_scopedNotice(n, const MaterialApp(home: HomePilotScreen())));
-      await settle(tester);
-      expect(find.byKey(card), findsNothing);
-      await _tearDownTree(tester);
-    });
-
-    testWidgets('stays hidden when there was no move', (tester) async {
-      final n = _NoticeNotifier(_wallet(SoqNetwork.mainnet, _mainnetAddress));
-      await tester.pumpWidget(_scopedNotice(n, const MaterialApp(home: HomePilotScreen())));
-      await settle(tester);
-      expect(find.byKey(card), findsNothing);
-      await _tearDownTree(tester);
-    });
-
-    testWidgets('GOT IT dismisses through the notifier and removes the card', (tester) async {
-      // A phone-tall surface: on the default 800 by 600 the button sits
-      // below the fold of the hero and a tap lands outside the view.
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      final n = _NoticeNotifier(_wallet(SoqNetwork.mainnet, _mainnetAddress).copyWith(mainnetSwitchNotice: true));
-      await tester.pumpWidget(_scopedNotice(n, const MaterialApp(home: HomePilotScreen())));
-      await settle(tester);
-      await tester.ensureVisible(find.byKey(dismiss));
-      await settle(tester);
-      await tester.tap(find.byKey(dismiss));
-      await settle(tester);
-      expect(n.dismissed, 1);
-      expect(find.byKey(card), findsNothing);
-      await _tearDownTree(tester);
-    });
-  });
-
   group('version', () {
-    test('is the lite release', () {
-      expect(kAppVersion, 'v2.7.0');
-      expect(RegExp(r'^version:\s*2\.7\.0\+36\s*$', multiLine: true).hasMatch(_read('pubspec.yaml')),
-          isTrue, reason: 'pubspec version must be 2.7.0+36, the build that carries the 2.6.1 set and the two new ways a recipient reaches the send field (the QR scan and the address book on the device); Info.plist carries ITSAppUsesNonExemptEncryption false, so the upload answers export compliance as it lands');
+    test('is the Jotcoin Android release', () {
+      expect(kAppVersion, 'v1.0.0');
+      expect(RegExp(r'^version:\s*1\.0\.0\+37\s*$', multiLine: true).hasMatch(_read('pubspec.yaml')),
+          isTrue);
     });
   });
 }

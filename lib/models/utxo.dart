@@ -169,6 +169,7 @@ class Utxo {
   Utxo copyWith({
     bool? locked,
     int? confirmations,
+    int? height,
     AssetType? assetType,
     String? scriptPubKey,
   }) =>
@@ -179,7 +180,7 @@ class Utxo {
         valueSat: valueSat,
         scriptPubKey: scriptPubKey ?? this.scriptPubKey,
         address: address,
-        height: height,
+        height: height ?? this.height,
         confirmations: confirmations ?? this.confirmations,
         locked: locked ?? this.locked,
         assetType: assetType ?? this.assetType,

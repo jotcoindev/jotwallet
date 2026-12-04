@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pointycastle/export.dart';
 import 'package:soqushield/models/wallet_keys.dart';
 import 'package:soqushield/services/backup_service.dart';
 import 'package:soqushield/services/secure_storage_service.dart';
@@ -16,43 +14,12 @@ const _mnemonic =
 
 const _password = 'a-long-enough-passphrase';
 
-/// A v1 file — PBKDF2-SHA256 at 100k — built the way the old exporter did, so
-/// the compatibility test does not depend on keeping dead encrypt code around.
-Uint8List _legacyV1File(String mnemonic, String password) {
-  final salt = Uint8List.fromList(List.generate(32, (i) => i));
-  final nonce = Uint8List.fromList(List.generate(12, (i) => 200 - i));
-  final key = (PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-        ..init(Pbkdf2Parameters(salt, 100000, 32)))
-      .process(Uint8List.fromList(utf8.encode(password)));
-  final payload = utf8.encode(json.encode({
-    'version': 1,
-    'mnemonic': mnemonic,
-    'address': 'sq1legacy',
-    'network': 'mainnet',
-    'accountIndex': 0,
-  }));
-  final cipher = GCMBlockCipher(AESEngine())
-    ..init(true, AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)));
-  return Uint8List.fromList([
-    0x53, 0x4f, 0x51, 0x42, // "SOQB"
-    0x01, // v1
-    ...salt,
-    ...nonce,
-    ...cipher.process(Uint8List.fromList(payload)),
-  ]);
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('BackupService - Format Validation', () {
     // The minimum-length boundary below reaches the storage read, so the
     // in-memory secure storage has to be in place for this group too.
     setUp(installSecureStorageMock);
-
-    test('magic bytes are correct', () {
-      // "SOQB" = 0x53, 0x4F, 0x51, 0x42
-      expect([0x53, 0x4F, 0x51, 0x42], [83, 79, 81, 66]);
-    });
 
     test('importBackup rejects too-small files', () async {
       final backup = BackupService(SecureStorageService(
@@ -93,9 +60,9 @@ void main() {
       ));
 
       final badFile = Uint8List(100);
-      badFile[0] = 0x53; // S
+      badFile[0] = 0x4a; // J
       badFile[1] = 0x4F; // O
-      badFile[2] = 0x51; // Q
+      badFile[2] = 0x54; // T
       badFile[3] = 0x42; // B
       badFile[4] = 0xFF; // Wrong version
 
@@ -141,8 +108,8 @@ void main() {
         mnemonic: _mnemonic,
         keys: WalletKeys(
           publicKey: Uint8List(WalletKeys.pubKeySize),
-          address: 'sq1test',
-          derivationPath: "m/44'/21329'/0'/0/0",
+          address: 'jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq',
+          derivationPath: "m/44'/4869972'/0'/0/0",
           accountIndex: 0,
           createdAt: DateTime(2026, 1, 1),
         ),
@@ -151,10 +118,10 @@ void main() {
       backup = BackupService(storage);
     });
 
-    test('is Argon2id (v2), and round-trips', () async {
+    test('has the native JOTB header and round-trips', () async {
       final bytes = (await backup.exportBackup(_password))!;
-      expect(bytes.sublist(0, 4), [0x53, 0x4f, 0x51, 0x42]);
-      expect(bytes[4], 0x02, reason: 'new exports are v2 / Argon2id');
+      expect(bytes.sublist(0, 4), [0x4a, 0x4f, 0x54, 0x42]);
+      expect(bytes[4], 1);
 
       expect(await backup.importBackup(bytes, _password), _mnemonic);
     });
@@ -184,25 +151,6 @@ void main() {
     });
   });
 
-  group('backups taken before the Argon2id change still restore', () {
-    setUp(installSecureStorageMock);
-
-    test('a v1 PBKDF2 file imports', () async {
-      final backup = BackupService(SecureStorageService());
-      final v1 = _legacyV1File(_mnemonic, _password);
-      expect(v1[4], 0x01);
-      expect(await backup.importBackup(v1, _password), _mnemonic);
-    });
-
-    test('a v1 file with the wrong password still fails closed', () async {
-      final backup = BackupService(SecureStorageService());
-      await expectLater(
-        backup.importBackup(_legacyV1File(_mnemonic, _password), 'not-it-at-all'),
-        throwsA(isA<BackupException>()),
-      );
-    });
-  });
-
   group('BackupException', () {
     test('toString includes message', () {
       const err = BackupException('test error');
@@ -210,12 +158,11 @@ void main() {
     });
   });
 
-  group('the v2 key is Argon2id at the profile it claims', () {
+  group('Argon2id key derivation', () {
     // ⛔ A KNOWN-ANSWER TEST, not a round trip. Round-tripping through one
     // implementation still passes if the parameters are weakened or the
     // algorithm swapped, which is exactly the failure worth catching: it
-    // would silently halve the cost of cracking a stolen backup, and it
-    // would break every v2 file already written.
+    // would change the key for every encrypted backup.
     //
     // The vector below was produced by argon2-cffi 25.1.0 (the reference C
     // library), independently of pointycastle:
@@ -227,7 +174,7 @@ void main() {
     test('matches a vector from the reference C implementation', () {
       final salt = Uint8List.fromList(List.generate(32, (i) => i));
       final key = deriveBackupKey(
-          'correct horse battery staple', salt, BackupService.versionArgon2id);
+          'correct horse battery staple', salt);
       expect(
         key.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
         '6ed12d7d594a6ae56c7ad1725982ae0d41317bd2b239dd1e0916d913d4da0757',
@@ -241,12 +188,5 @@ void main() {
       expect(BackupService.keyLength, 32);
     });
 
-    test('a v1 file still derives under PBKDF2, not Argon2id', () {
-      final salt = Uint8List.fromList(List.generate(32, (i) => i));
-      final v1 = deriveBackupKey('x' * 12, salt, BackupService.versionPbkdf2);
-      final v2 = deriveBackupKey('x' * 12, salt, BackupService.versionArgon2id);
-      expect(v1, isNot(equals(v2)),
-          reason: 'the version byte must actually select the KDF');
-    });
   });
 }

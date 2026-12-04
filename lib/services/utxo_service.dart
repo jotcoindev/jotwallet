@@ -482,6 +482,7 @@ class UtxoService {
         }
         _utxos[idx] = local.copyWith(
           confirmations: remote.confirmations,
+          height: remote.height,
           assetType: remote.assetType,
           scriptPubKey: remote.scriptPubKey,
         );

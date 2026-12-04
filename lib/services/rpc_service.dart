@@ -97,6 +97,11 @@ class RpcService {
   /// Broadcast a signed raw transaction hex.
   /// Returns the transaction ID on success.
   Future<String> sendRawTransaction(String txHex) async {
+    final network = _network;
+    final genesis = await getBlockHash(0);
+    if (_network != network || genesis != network.genesisHash) {
+      throw const RpcException(code: -1, message: 'Jotcoin chain identity mismatch');
+    }
     final result = await _call('sendrawtransaction', [txHex]);
     return result as String;
   }
@@ -180,8 +185,16 @@ class RpcService {
 
       // If we got a parsed JSON error, use the node's message
       if (data != null && data['error'] != null) {
-        final errMsg = data['error']['message'] as String? ?? 'Unknown RPC error';
-        final errCode = data['error']['code'] as int? ?? -1;
+        final error = data['error'];
+        final errMsg = switch (error) {
+          String message => message,
+          {'message': String message} => message,
+          _ => 'Unknown RPC error',
+        };
+        final errCode = switch (error) {
+          {'code': int code} => code,
+          _ => response.statusCode,
+        };
         throw RpcException(code: errCode, message: errMsg);
       }
 

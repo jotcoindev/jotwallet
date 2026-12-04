@@ -127,8 +127,8 @@ void main() {
     // A device that already carries the pre-registry wallet.
     secureStore['soq_mnemonic_v2'] = _mnemonicA;
     secureStore['soq_address_v2'] =
-        'jot1p3j6nd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2q56kz6l';
-    secureStore['soq_deriv_path_v2'] = "m/44'/21329'/0'/0/0";
+        'jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq';
+    secureStore['soq_deriv_path_v2'] = "m/44'/4869972'/0'/0/0";
     secureStore['soq_account_index_v2'] = '0';
     secureStore['soq_backup_confirmed_v2'] = 'true';
     secureStore['soq_network_v2'] = 'mainnet';
@@ -254,7 +254,7 @@ void main() {
       expect(secureStore['soq_mnemonic_v2'], _mnemonicA);
       expect(secureStore['soq_w_${second.id}_soq_mnemonic_v2'], _mnemonicB);
       expect(container.read(walletProvider).address,
-          'jot1p3j6nd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2q56kz6l');
+          'jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq');
     });
 
     test('the closed wallet\'s signing key is zeroed, not carried over',
@@ -304,7 +304,7 @@ void main() {
           'valueSat': 500000000,
           'scriptPubKey': '5120${'00' * 32}',
           'address':
-              'jot1p3j6nd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2q56kz6l',
+              'jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq',
           'height': 100,
           'confirmations': 10,
           'locked': false,
@@ -328,7 +328,7 @@ void main() {
 
   group('a switch against everything else in flight', () {
     const firstAddress =
-        'jot1p3j6nd46xrh8vl8ac86x8sm4dlynv95ckpyn5y4d46kte8js05k2q56kz6l';
+        'jot1p33s07uwdav4jz2xzmqksp5yajwzsvdzrr05qwkd8snwsx90k92aq3ph4sq';
 
     Future<void> untilCall(String call) async {
       for (var i = 0; i < 400; i++) {
@@ -363,17 +363,13 @@ void main() {
         final p = req.url.path;
         if (p == '/api/v2/tip') {
           if (holdTip) await tipHold.future;
-          return http.Response(jsonEncode({'height': 777}), 200);
+          return http.Response(jsonEncode({'height': 777, 'genesis': SoqNetwork.mainnet.genesisHash}), 200);
         }
-        if (p.startsWith('/api/v2/multi-balance/')) {
+        if (p.startsWith('/api/v2/balance/')) {
           return http.Response(
               jsonEncode({
-                'soq': {
-                  'confirmed': 0,
-                  'unconfirmed': 0,
-                  'confirmed_soq': 0.0,
-                  'unconfirmed_soq': 0.0,
-                }
+                'confirmed': 0,
+                'unconfirmed': 0,
               }),
               200);
         }

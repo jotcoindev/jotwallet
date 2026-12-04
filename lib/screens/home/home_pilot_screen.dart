@@ -16,57 +16,6 @@ import '../../providers/network_provider.dart';
 import '../../providers/weather_provider.dart';
 import '../../services/weather_service.dart';
 
-/// The one-time notice after the move to Mainnet (build 27): why the wallet
-/// now opens on Mainnet and how a pool's payout wallet relates to this
-/// one. Shown until the member dismisses it; the dismissal persists.
-class _MainnetSwitchNotice extends StatelessWidget {
-  const _MainnetSwitchNotice({required this.onDismiss});
-
-  final VoidCallback onDismiss;
-
-  static const _text =
-      'This wallet uses Jotcoin Mainnet. Share your new '
-      'ι address with anyone who sends payments or mining payouts.';
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('mainnet-switch-notice'),
-      margin: const EdgeInsets.only(top: 8, bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-      decoration: BoxDecoration(
-        color: Instrument.void2,
-        border: Border.all(color: Instrument.lineHi),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('MAINNET IS LIVE', style: Instrument.eyebrow(size: 10)),
-          const SizedBox(height: 8),
-          const Text(
-            _text,
-            style: TextStyle(
-              color: Instrument.readout,
-              fontSize: 12.5,
-              height: 1.4,
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              key: const Key('mainnet-switch-notice-dismiss'),
-              onPressed: onDismiss,
-              style: TextButton.styleFrom(foregroundColor: Instrument.signal),
-              child: const Text('GOT IT'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class HomePilotScreen extends ConsumerStatefulWidget {
   const HomePilotScreen({super.key});
   @override
@@ -347,13 +296,6 @@ class _HomePilotScreenState extends ConsumerState<HomePilotScreen> {
         ),
         children: [
           ...header,
-          if (wallet.mainnetSwitchNotice &&
-              wallet.network == SoqNetwork.mainnet)
-            _MainnetSwitchNotice(
-              onDismiss: () => ref
-                  .read(walletProvider.notifier)
-                  .dismissMainnetSwitchNotice(),
-            ),
           const InstrumentDivider(),
           const SizedBox(height: 12),
           Text('ASSETS', style: Instrument.eyebrow(size: 10)),
